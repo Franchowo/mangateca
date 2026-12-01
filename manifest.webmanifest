@@ -1,0 +1,12 @@
+{
+  "name": "Mangateca ♡",
+  "short_name": "Mangateca",
+  "description": "Tu colección de manga, manhwa, manhua, novelas ligeras y manga europeo.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff4fa",
+  "theme_color": "#f9a8d4",
+  "lang": "es",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
