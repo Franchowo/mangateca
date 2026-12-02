@@ -6,6 +6,7 @@ Es un solo `index.html`: no necesita servidor, base de datos ni cuenta.
 ## ✨ Funciones
 
 - **Búsqueda en AniList**: portada, autoría, géneros, sinopsis, estado de publicación y nº de tomos automáticos. El tipo (manga, manhwa, manhua, novela) se detecta según el país de origen.
+- **Edición española con [Listado Manga](https://www.listadomanga.es)** (requiere el guardado en Google Drive): busca la obra por su título en España o vincula una que ya tengas («🔖 Edición española» en su ficha). Trae editorial, formato, tomos publicados y anunciados en España, el precio real de cada tomo y la fecha del próximo. Con esos precios, «invertido» y «lo que falta» salen exactos.
 - **Entradas manuales** para lo que no está en AniList (manga europeo, ediciones especiales, artbooks…), con portada por URL o subiendo una foto (se reduce de tamaño automáticamente).
 - **Checklist de tomos**: toca un tomo para pasarlo de ◻️ no lo tengo → 💗 lo tengo → ✅ leído. También puedes marcarlos todos, marcar un rango y añadir o quitar tomos.
 - **Por obra**: porcentaje completado, tomos que faltan (p. ej. «3, 5–8»), leídos, dinero invertido, valoración ★, notas, editorial y edición.
@@ -55,6 +56,7 @@ Usa una hoja de cálculo de **tu** Drive con un pequeño script (Apps Script) qu
 - Las portadas que subes como imagen se guardan en la pestaña **Portadas**.
 - **Copia de seguridad diaria** automática en la carpeta de Drive «Mangateca · copias de seguridad» (se guardan las 30 últimas). Esos archivos se pueden importar en la app con *Importar JSON*.
 - Seguridad: la URL solo responde a quien tenga la clave. La clave se guarda en tu navegador y no se incluye en las copias exportadas. Si crees que alguien la conoce: menú *🌸 Mangateca → Generar una clave nueva*.
+- **Listado Manga**: el script también hace de intermediario con listadomanga.es (el navegador no puede leer esa web directamente). Solo lee páginas públicas que su `robots.txt` permite (`lista.php` y `coleccion.php`), guarda lo descargado 6 horas en caché y la app enlaza siempre a la ficha original. La primera vez pedirá un permiso nuevo: «conectarse a un servicio externo».
 - Si actualizas `Code.gs`: *Implementar → Gestionar implementaciones → ✏️ → Nueva versión*. Así la URL no cambia. Después ejecuta `python3 tools/embed-gs.py` para actualizar la copia incrustada en `index.html`.
 
 ## 🧱 Archivos

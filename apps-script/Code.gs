@@ -18,6 +18,11 @@
  *  · Ajustes   → ajustes compartidos y fecha de la última sincronización.
  * Además guarda una copia JSON diaria en la carpeta de Drive «Mangateca · copias de seguridad»
  * (conserva las últimas 30).
+ *
+ * También hace de intermediario con Listado Manga (listadomanga.es) para traer la edición española
+ * (editorial, formato, precios, fechas y tomos publicados en España). Lee solo páginas públicas
+ * permitidas en su robots.txt, guarda en caché lo descargado durante 6 horas y la app enlaza
+ * siempre a la ficha original.
  */
 
 const HOJA_OBRAS = 'Obras', HOJA_PORTADAS = 'Portadas', HOJA_BORRADAS = 'Borradas', HOJA_AJUSTES = 'Ajustes';
@@ -79,6 +84,7 @@ function doPost(e) {
     const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
     if (!clave) throw new Error('Falta la configuración: ejecuta la función «configurar» en Apps Script.');
     if (req.token !== clave) throw new Error('Clave incorrecta.');
+    if (/^lm/.test(req.action || '')) return json_(listadoManga_(req)); // no toca la hoja: sin bloqueo
     lock = LockService.getScriptLock();
     lock.waitLock(30000);
     prepararHojas_();
@@ -271,4 +277,170 @@ function copiaDiaria_(st) {
   const ultima = +PropertiesService.getScriptProperties().getProperty('ULTIMA_COPIA') || 0;
   if (Date.now() - ultima < COPIA_CADA_MS || !st.series.length) return;
   try { copia_(st); } catch (e) { console.warn('No se pudo crear la copia: ' + e); }
+}
+
+/* ---------- Listado Manga (edición española) ---------- */
+const LM_WEB = 'https://www.listadomanga.es';
+// Listados que se indexan para buscar: [parámetro, tipo en la app]
+const LM_LISTAS = [['', 'manga'], ['?genero=9', 'manga'], ['?genero=14', 'manga'], ['?genero=2', 'manga'], ['?genero=3', 'manhwa'],
+  ['?genero=4', 'manhua'], ['?genero=15', 'novela'], ['?genero=10', 'novela'], ['?genero=7', 'europeo']];
+const LM_OPCIONES = {muteHttpExceptions: true, followRedirects: true, headers: {'User-Agent': 'Mangateca/1.0 (gestor personal de colecciones)'}};
+const LM_CACHE_S = 6 * 3600;
+const LM_TROZO_CACHE = 30000;   // cada valor de la caché admite 100 KB
+const LM_MESES = {enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12};
+const LM_ENTIDADES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ntilde: 'ñ', Ntilde: 'Ñ', aacute: 'á', eacute: 'é', iacute: 'í',
+  oacute: 'ó', uacute: 'ú', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', uuml: 'ü', Uuml: 'Ü', ordm: 'º', ordf: 'ª', iexcl: '¡',
+  iquest: '¿', rsaquo: '›', lsaquo: '‹', hellip: '…', euro: '€', ccedil: 'ç', agrave: 'à', egrave: 'è', ograve: 'ò', middot: '·', laquo: '«', raquo: '»',
+  rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', times: '×'};
+
+function listadoManga_(req) {
+  if (req.action === 'lmBuscar') return {ok: true, results: lmBuscar_(String(req.q || ''))};
+  if (req.action === 'lmFicha') return {ok: true, ficha: lmFicha_(+req.id)};
+  throw new Error('Acción desconocida.');
+}
+
+function lmTexto_(html) {
+  return String(html || '')
+    .replace(/\r/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e) => {
+      if (e[0] === '#') return String.fromCodePoint(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1));
+      return LM_ENTIDADES[e] != null ? LM_ENTIDADES[e] : m;
+    })
+    .replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').trim();
+}
+
+function lmNorm_(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/* Índice [id, título, tipo] de todas las colecciones, guardado en la caché en trozos. */
+function lmIndice_() {
+  const cache = CacheService.getScriptCache();
+  const n = +cache.get('lm_n') || 0;
+  if (n) {
+    const claves = Array.from({length: n}, (_, i) => 'lm_' + i);
+    const partes = cache.getAll(claves);
+    if (claves.every(k => partes[k] != null)) {
+      try { return JSON.parse(claves.map(k => partes[k]).join('')); } catch (e) {}
+    }
+  }
+  const vistos = {}, indice = [];
+  const resp = UrlFetchApp.fetchAll(LM_LISTAS.map(l => Object.assign({url: LM_WEB + '/lista.php' + l[0]}, LM_OPCIONES)));
+  resp.forEach((r, i) => {
+    if (r.getResponseCode() !== 200) return;
+    const html = r.getContentText('UTF-8'), re = /href="\/coleccion\.php\?id=(\d+)">([^<]+)<\/a>/g;
+    let m;
+    while ((m = re.exec(html))) {
+      if (vistos[m[1]]) continue;
+      vistos[m[1]] = 1;
+      indice.push([+m[1], lmTexto_(m[2]), LM_LISTAS[i][1]]);
+    }
+  });
+  if (!indice.length) throw new Error('No se pudo leer el listado de Listado Manga. Prueba más tarde.');
+  const txt = JSON.stringify(indice), trozos = {};
+  let k = 0;
+  for (let p = 0; p < txt.length; p += LM_TROZO_CACHE) trozos['lm_' + k++] = txt.slice(p, p + LM_TROZO_CACHE);
+  trozos.lm_n = String(k);
+  try { cache.putAll(trozos, LM_CACHE_S); } catch (e) { console.warn('No se pudo guardar el índice en caché: ' + e); }
+  return indice;
+}
+
+function lmBuscar_(q) {
+  const nq = lmNorm_(q);
+  if (nq.length < 2) return [];
+  const palabras = nq.split(' ');
+  return lmIndice_().map(([id, titulo, tipo]) => {
+    const nt = lmNorm_(titulo);
+    if (!palabras.every(p => nt.indexOf(p) >= 0)) return null;
+    const puntos = nt === nq ? 0 : nt.indexOf(nq) === 0 ? 1 : nt.indexOf(nq) >= 0 ? 2 : 3;
+    return {id: id, title: titulo, type: tipo, p: puntos, l: nt.length};
+  }).filter(Boolean)
+    .sort((a, b) => a.p - b.p || a.l - b.l || a.title.localeCompare(b.title, 'es'))
+    .slice(0, 30).map(r => ({id: r.id, title: r.title, type: r.type}));
+}
+
+function lmFicha_(id) {
+  if (!(id > 0)) throw new Error('Ficha de Listado Manga no válida.');
+  const cache = CacheService.getScriptCache(), clave = 'lmf_' + id;
+  const c = cache.get(clave);
+  if (c) { try { return JSON.parse(c); } catch (e) {} }
+  const r = UrlFetchApp.fetch(LM_WEB + '/coleccion.php?id=' + id, LM_OPCIONES);
+  if (r.getResponseCode() !== 200) throw new Error('Listado Manga no responde (' + r.getResponseCode() + '). Prueba más tarde.');
+  const ficha = lmAnalizar_(r.getContentText('UTF-8'), id);
+  try { cache.put(clave, JSON.stringify(ficha), LM_CACHE_S); } catch (e) {}
+  return ficha;
+}
+
+/* Convierte la página de una colección en datos (función pura: se puede probar aparte). */
+function lmAnalizar_(html, id) {
+  const h1 = html.match(/<h1>([\s\S]*?)<\/h1>/);
+  if (!h1) throw new Error('Esa colección no existe en Listado Manga.');
+  const ini = html.indexOf(h1[0]) + h1[0].length;
+  const campos = {};
+  lmTexto_(html.slice(ini, html.indexOf('</td>', ini))).split('\n').forEach(l => {
+    const m = l.match(/^([^:]{2,40}):\s*(.*)$/);
+    if (!m) return;
+    const k = m[1].trim().toLowerCase();
+    campos[k] = (campos[k] ? campos[k] + ', ' : '') + m[2].trim();
+  });
+  const numeros = v => {
+    const m = String(v || '').match(/(\d+)\s*(?:\(([^)]*)\))?/);
+    return m ? {n: +m[1], estado: (m[2] || '').trim()} : {n: 0, estado: ''};
+  };
+  const autores = [];
+  Object.keys(campos).forEach(k => {
+    if (/guion|dibujo|autor|historia|ilustraci|original de/.test(k)) {
+      campos[k].split(/\s*,\s*/).forEach(a => { if (a && autores.indexOf(a) < 0) autores.push(a); });
+    }
+  });
+  const secciones = html.split('<h2>').slice(1).map(s => ({t: lmTexto_(s.slice(0, s.indexOf('</h2>'))), h: s}));
+  const sec = f => secciones.find(s => f(s.t));
+  const tomos = s => (s ? s.h.split('<td class="cen">').slice(1).map(lmTomo_).filter(Boolean) : []);
+  const sinopsis = sec(t => /^Sinopsis/.test(t));
+  let txtSinopsis = '';
+  if (sinopsis) {
+    const cuerpo = sinopsis.h.slice(sinopsis.h.indexOf('</h2>') + 5);
+    txtSinopsis = lmTexto_(cuerpo.slice(0, cuerpo.indexOf('</td>')));
+    if (txtSinopsis.length > 1500) txtSinopsis = txtSinopsis.slice(0, 1500) + '…';
+  }
+  return {
+    id: id,
+    url: LM_WEB + '/coleccion.php?id=' + id,
+    titulo: lmTexto_(h1[1]),
+    tituloOriginal: campos['título original'] || '',
+    autores: autores.join(', '),
+    editorial: campos['editorial española'] || '',
+    editorialJp: campos['editorial japonesa'] || '',
+    coleccion: campos['colección'] || '',
+    formato: campos['formato'] || '',
+    sentido: campos['sentido de lectura'] || '',
+    numerosJp: numeros(campos['números en japonés']),
+    numerosEs: numeros(campos['números en castellano']),
+    tomos: tomos(sec(t => t === 'Números editados')),
+    especiales: tomos(sec(t => /^Números editados \(/.test(t))),
+    noEditados: tomos(sec(t => t === 'Números no editados')),
+    sinopsis: txtSinopsis,
+  };
+}
+
+function lmTomo_(celda) {
+  const img = celda.match(/<img[^>]*src="([^"]+)"/);
+  const lineas = lmTexto_(celda.slice(0, celda.indexOf('</td>'))).split('\n').map(x => x.trim()).filter(Boolean);
+  if (!lineas.length) return null;
+  const busca = re => { for (const l of lineas) { const m = l.match(re); if (m) return m; } return null; };
+  const n = lineas[0].match(/nº\s*(\d+)\s*$/);
+  const precio = busca(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s*€$/);
+  const fecha = busca(/^(?:(\d{1,2})\s+)?([A-Za-zÁÉÍÓÚáéíóú]+)\s+(\d{4})$/);
+  const mes = fecha ? LM_MESES[fecha[2].toLowerCase()] : 0;
+  const paginas = busca(/^(\d+)\s+páginas/);
+  const dos = x => ('0' + x).slice(-2);
+  return {
+    titulo: lineas[0],
+    n: n ? +n[1] : null,
+    precio: precio ? +precio[1].replace(/\./g, '').replace(',', '.') : 0,
+    fecha: mes ? fecha[3] + '-' + dos(mes) + (fecha[1] ? '-' + dos(fecha[1]) : '') : '',
+    paginas: paginas ? +paginas[1] : 0,
+    portada: img && /^https?:\/\//.test(img[1]) ? img[1] : '',
+    extra: lineas.slice(1).filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
+  };
 }

@@ -332,6 +332,11 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
  *  · Ajustes   → ajustes compartidos y fecha de la última sincronización.
  * Además guarda una copia JSON diaria en la carpeta de Drive «Mangateca · copias de seguridad»
  * (conserva las últimas 30).
+ *
+ * También hace de intermediario con Listado Manga (listadomanga.es) para traer la edición española
+ * (editorial, formato, precios, fechas y tomos publicados en España). Lee solo páginas públicas
+ * permitidas en su robots.txt, guarda en caché lo descargado durante 6 horas y la app enlaza
+ * siempre a la ficha original.
  */
 
 const HOJA_OBRAS = 'Obras', HOJA_PORTADAS = 'Portadas', HOJA_BORRADAS = 'Borradas', HOJA_AJUSTES = 'Ajustes';
@@ -393,6 +398,7 @@ function doPost(e) {
     const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
     if (!clave) throw new Error('Falta la configuración: ejecuta la función «configurar» en Apps Script.');
     if (req.token !== clave) throw new Error('Clave incorrecta.');
+    if (/^lm/.test(req.action || '')) return json_(listadoManga_(req)); // no toca la hoja: sin bloqueo
     lock = LockService.getScriptLock();
     lock.waitLock(30000);
     prepararHojas_();
@@ -586,6 +592,172 @@ function copiaDiaria_(st) {
   if (Date.now() - ultima < COPIA_CADA_MS || !st.series.length) return;
   try { copia_(st); } catch (e) { console.warn('No se pudo crear la copia: ' + e); }
 }
+
+/* ---------- Listado Manga (edición española) ---------- */
+const LM_WEB = 'https://www.listadomanga.es';
+// Listados que se indexan para buscar: [parámetro, tipo en la app]
+const LM_LISTAS = [['', 'manga'], ['?genero=9', 'manga'], ['?genero=14', 'manga'], ['?genero=2', 'manga'], ['?genero=3', 'manhwa'],
+  ['?genero=4', 'manhua'], ['?genero=15', 'novela'], ['?genero=10', 'novela'], ['?genero=7', 'europeo']];
+const LM_OPCIONES = {muteHttpExceptions: true, followRedirects: true, headers: {'User-Agent': 'Mangateca/1.0 (gestor personal de colecciones)'}};
+const LM_CACHE_S = 6 * 3600;
+const LM_TROZO_CACHE = 30000;   // cada valor de la caché admite 100 KB
+const LM_MESES = {enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12};
+const LM_ENTIDADES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ntilde: 'ñ', Ntilde: 'Ñ', aacute: 'á', eacute: 'é', iacute: 'í',
+  oacute: 'ó', uacute: 'ú', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', uuml: 'ü', Uuml: 'Ü', ordm: 'º', ordf: 'ª', iexcl: '¡',
+  iquest: '¿', rsaquo: '›', lsaquo: '‹', hellip: '…', euro: '€', ccedil: 'ç', agrave: 'à', egrave: 'è', ograve: 'ò', middot: '·', laquo: '«', raquo: '»',
+  rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', times: '×'};
+
+function listadoManga_(req) {
+  if (req.action === 'lmBuscar') return {ok: true, results: lmBuscar_(String(req.q || ''))};
+  if (req.action === 'lmFicha') return {ok: true, ficha: lmFicha_(+req.id)};
+  throw new Error('Acción desconocida.');
+}
+
+function lmTexto_(html) {
+  return String(html || '')
+    .replace(/\r/g, '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e) => {
+      if (e[0] === '#') return String.fromCodePoint(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1));
+      return LM_ENTIDADES[e] != null ? LM_ENTIDADES[e] : m;
+    })
+    .replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').trim();
+}
+
+function lmNorm_(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/* Índice [id, título, tipo] de todas las colecciones, guardado en la caché en trozos. */
+function lmIndice_() {
+  const cache = CacheService.getScriptCache();
+  const n = +cache.get('lm_n') || 0;
+  if (n) {
+    const claves = Array.from({length: n}, (_, i) => 'lm_' + i);
+    const partes = cache.getAll(claves);
+    if (claves.every(k => partes[k] != null)) {
+      try { return JSON.parse(claves.map(k => partes[k]).join('')); } catch (e) {}
+    }
+  }
+  const vistos = {}, indice = [];
+  const resp = UrlFetchApp.fetchAll(LM_LISTAS.map(l => Object.assign({url: LM_WEB + '/lista.php' + l[0]}, LM_OPCIONES)));
+  resp.forEach((r, i) => {
+    if (r.getResponseCode() !== 200) return;
+    const html = r.getContentText('UTF-8'), re = /href="\/coleccion\.php\?id=(\d+)">([^<]+)<\/a>/g;
+    let m;
+    while ((m = re.exec(html))) {
+      if (vistos[m[1]]) continue;
+      vistos[m[1]] = 1;
+      indice.push([+m[1], lmTexto_(m[2]), LM_LISTAS[i][1]]);
+    }
+  });
+  if (!indice.length) throw new Error('No se pudo leer el listado de Listado Manga. Prueba más tarde.');
+  const txt = JSON.stringify(indice), trozos = {};
+  let k = 0;
+  for (let p = 0; p < txt.length; p += LM_TROZO_CACHE) trozos['lm_' + k++] = txt.slice(p, p + LM_TROZO_CACHE);
+  trozos.lm_n = String(k);
+  try { cache.putAll(trozos, LM_CACHE_S); } catch (e) { console.warn('No se pudo guardar el índice en caché: ' + e); }
+  return indice;
+}
+
+function lmBuscar_(q) {
+  const nq = lmNorm_(q);
+  if (nq.length < 2) return [];
+  const palabras = nq.split(' ');
+  return lmIndice_().map(([id, titulo, tipo]) => {
+    const nt = lmNorm_(titulo);
+    if (!palabras.every(p => nt.indexOf(p) >= 0)) return null;
+    const puntos = nt === nq ? 0 : nt.indexOf(nq) === 0 ? 1 : nt.indexOf(nq) >= 0 ? 2 : 3;
+    return {id: id, title: titulo, type: tipo, p: puntos, l: nt.length};
+  }).filter(Boolean)
+    .sort((a, b) => a.p - b.p || a.l - b.l || a.title.localeCompare(b.title, 'es'))
+    .slice(0, 30).map(r => ({id: r.id, title: r.title, type: r.type}));
+}
+
+function lmFicha_(id) {
+  if (!(id > 0)) throw new Error('Ficha de Listado Manga no válida.');
+  const cache = CacheService.getScriptCache(), clave = 'lmf_' + id;
+  const c = cache.get(clave);
+  if (c) { try { return JSON.parse(c); } catch (e) {} }
+  const r = UrlFetchApp.fetch(LM_WEB + '/coleccion.php?id=' + id, LM_OPCIONES);
+  if (r.getResponseCode() !== 200) throw new Error('Listado Manga no responde (' + r.getResponseCode() + '). Prueba más tarde.');
+  const ficha = lmAnalizar_(r.getContentText('UTF-8'), id);
+  try { cache.put(clave, JSON.stringify(ficha), LM_CACHE_S); } catch (e) {}
+  return ficha;
+}
+
+/* Convierte la página de una colección en datos (función pura: se puede probar aparte). */
+function lmAnalizar_(html, id) {
+  const h1 = html.match(/<h1>([\s\S]*?)<\/h1>/);
+  if (!h1) throw new Error('Esa colección no existe en Listado Manga.');
+  const ini = html.indexOf(h1[0]) + h1[0].length;
+  const campos = {};
+  lmTexto_(html.slice(ini, html.indexOf('</td>', ini))).split('\n').forEach(l => {
+    const m = l.match(/^([^:]{2,40}):\s*(.*)$/);
+    if (!m) return;
+    const k = m[1].trim().toLowerCase();
+    campos[k] = (campos[k] ? campos[k] + ', ' : '') + m[2].trim();
+  });
+  const numeros = v => {
+    const m = String(v || '').match(/(\d+)\s*(?:\(([^)]*)\))?/);
+    return m ? {n: +m[1], estado: (m[2] || '').trim()} : {n: 0, estado: ''};
+  };
+  const autores = [];
+  Object.keys(campos).forEach(k => {
+    if (/guion|dibujo|autor|historia|ilustraci|original de/.test(k)) {
+      campos[k].split(/\s*,\s*/).forEach(a => { if (a && autores.indexOf(a) < 0) autores.push(a); });
+    }
+  });
+  const secciones = html.split('<h2>').slice(1).map(s => ({t: lmTexto_(s.slice(0, s.indexOf('</h2>'))), h: s}));
+  const sec = f => secciones.find(s => f(s.t));
+  const tomos = s => (s ? s.h.split('<td class="cen">').slice(1).map(lmTomo_).filter(Boolean) : []);
+  const sinopsis = sec(t => /^Sinopsis/.test(t));
+  let txtSinopsis = '';
+  if (sinopsis) {
+    const cuerpo = sinopsis.h.slice(sinopsis.h.indexOf('</h2>') + 5);
+    txtSinopsis = lmTexto_(cuerpo.slice(0, cuerpo.indexOf('</td>')));
+    if (txtSinopsis.length > 1500) txtSinopsis = txtSinopsis.slice(0, 1500) + '…';
+  }
+  return {
+    id: id,
+    url: LM_WEB + '/coleccion.php?id=' + id,
+    titulo: lmTexto_(h1[1]),
+    tituloOriginal: campos['título original'] || '',
+    autores: autores.join(', '),
+    editorial: campos['editorial española'] || '',
+    editorialJp: campos['editorial japonesa'] || '',
+    coleccion: campos['colección'] || '',
+    formato: campos['formato'] || '',
+    sentido: campos['sentido de lectura'] || '',
+    numerosJp: numeros(campos['números en japonés']),
+    numerosEs: numeros(campos['números en castellano']),
+    tomos: tomos(sec(t => t === 'Números editados')),
+    especiales: tomos(sec(t => /^Números editados \(/.test(t))),
+    noEditados: tomos(sec(t => t === 'Números no editados')),
+    sinopsis: txtSinopsis,
+  };
+}
+
+function lmTomo_(celda) {
+  const img = celda.match(/<img[^>]*src="([^"]+)"/);
+  const lineas = lmTexto_(celda.slice(0, celda.indexOf('</td>'))).split('\n').map(x => x.trim()).filter(Boolean);
+  if (!lineas.length) return null;
+  const busca = re => { for (const l of lineas) { const m = l.match(re); if (m) return m; } return null; };
+  const n = lineas[0].match(/nº\s*(\d+)\s*$/);
+  const precio = busca(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s*€$/);
+  const fecha = busca(/^(?:(\d{1,2})\s+)?([A-Za-zÁÉÍÓÚáéíóú]+)\s+(\d{4})$/);
+  const mes = fecha ? LM_MESES[fecha[2].toLowerCase()] : 0;
+  const paginas = busca(/^(\d+)\s+páginas/);
+  const dos = x => ('0' + x).slice(-2);
+  return {
+    titulo: lineas[0],
+    n: n ? +n[1] : null,
+    precio: precio ? +precio[1].replace(/\./g, '').replace(',', '.') : 0,
+    fecha: mes ? fecha[3] + '-' + dos(mes) + (fecha[1] ? '-' + dos(fecha[1]) : '') : '',
+    paginas: paginas ? +paginas[1] : 0,
+    portada: img && /^https?:\/\//.test(img[1]) ? img[1] : '',
+    extra: lineas.slice(1).filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
+  };
+}
 </script>
 
 <script>
@@ -616,11 +788,14 @@ const PUBLISHERS = ['Norma Editorial','Planeta Cómic','Ivrea','Milky Way Edicio
 const KAO = ['(◕‿◕✿)','(｡♥‿♥｡)','ʕ•ᴥ•ʔ','(✿╹◡╹)','(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧','(=^･ω･^=)','( ˘ ³˘)♥','(◠‿◠✿)','(っ˘ω˘ς )','ヾ(＾∇＾)'];
 
 /* ---------- estado ---------- */
-let DB = load();
+let DB; // se carga en «inicio», cuando ya existen todas las utilidades que usa normalize()
 const UI = {view:'home', q:'', type:'all', col:'all', sort:'updated', incomplete:false, layout:'grid'};
 let FORM_DRAFT = null;
 let AL_RESULTS = [];
 let ADD_LIST = 'library';
+let LM_RESULTS = [];
+let LM_TARGET = null;   // obra que se está vinculando con Listado Manga (null = obra nueva)
+const LM_WEB = 'https://www.listadomanga.es';
 
 /* ---------- utilidades ---------- */
 const $ = (s, r=document) => r.querySelector(s);
@@ -631,6 +806,12 @@ const readC = s => s.vols.filter(v => v === 2).length;
 const total = s => s.vols.length;
 const pct = s => total(s) ? Math.round(owned(s) / total(s) * 100) : 0;
 const missing = s => s.vols.map((v, i) => v ? 0 : i + 1).filter(Boolean);
+// Precio de cada tomo: el real de Listado Manga si se conoce; si no, el precio por tomo de la obra.
+const volPrice = (s, i) => +(s.lmPrices || [])[i] || +s.price || 0;
+const hasPrice = s => !!(+s.price || (s.lmPrices || []).some(Boolean));
+const spentOn = s => s.vols.reduce((a, v, i) => a + (v ? volPrice(s, i) : 0), 0);
+const missCost = s => s.vols.reduce((a, v, i) => a + (v ? 0 : volPrice(s, i)), 0);
+const fullCost = s => s.vols.reduce((a, v, i) => a + volPrice(s, i), 0);
 const lib = () => DB.series.filter(s => s.list === 'library');
 const wish = () => DB.series.filter(s => s.list === 'wishlist');
 const byId = id => DB.series.find(s => s.id === id);
@@ -657,9 +838,11 @@ function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, se
 function normalize(s) {
   const base = {id:uid(), list:'library', title:'Sin título', altTitle:'', type:'manga', anilistId:null, cover:'', authors:'', publisher:'', edition:'',
     pubStatus:'unknown', colStatus:'collecting', vols:[], price:0, rating:0, notes:'', genres:[], synopsis:'', priority:2, link:'',
-    syncVolumes:true, addedAt:Date.now(), updatedAt:Date.now()};
+    syncVolumes:true, lmId:null, lmFormat:'', lmPrices:[], lmNext:null, addedAt:Date.now(), updatedAt:Date.now()};
   const o = Object.assign(base, s);
   o.vols = Array.isArray(s.vols) ? s.vols.map(v => [0,1,2].includes(+v) ? +v : 0) : [];
+  o.lmPrices = Array.isArray(o.lmPrices) ? o.lmPrices.map(p => Math.max(0, +p || 0)) : [];
+  o.lmId = +o.lmId || null;
   if (!TYPES[o.type]) o.type = 'otro';
   if (!PUB[o.pubStatus]) o.pubStatus = 'unknown';
   if (!COL[o.colStatus]) o.colStatus = 'collecting';
@@ -906,7 +1089,7 @@ function viewHome() {
   const vols = L.reduce((a, s) => a + owned(s), 0);
   const rd = L.reduce((a, s) => a + readC(s), 0);
   const tot = L.reduce((a, s) => a + total(s), 0);
-  const spent = L.reduce((a, s) => a + owned(s) * (+s.price || 0), 0);
+  const spent = L.reduce((a, s) => a + spentOn(s), 0);
   const done = L.filter(s => total(s) && owned(s) === total(s)).length;
   const name = DB.settings.name ? ', ' + esc(DB.settings.name) : '';
   const almost = L.filter(s => pct(s) < 100 && total(s) && s.colStatus !== 'dropped').sort((a, b) => pct(b) - pct(a)).slice(0, 6);
@@ -999,7 +1182,7 @@ function card(s) {
       ${isLib ? `<span class="pbadge ${p === 100 ? 'full' : ''}">${p === 100 ? '💯' : p + '%'}</span>` : `<span class="pbadge">${'♥'.repeat(s.priority)}</span>`}</div>
     <div class="cb"><h3 title="${esc(s.title)}">${esc(s.title)}</h3>
       ${isLib ? `<div class="bar"><i style="width:${p}%"></i></div><p class="meta">${o}/${T} tomos · ${T - o > 0 ? `faltan ${T - o}` : (T ? '¡completa! ✨' : 'sin tomos')}</p>`
-              : `<p class="meta">${T ? T + ' tomos' : '¿? tomos'}${s.price ? ' · ~' + money(T * s.price) : ''}</p>`}
+              : `<p class="meta">${T ? T + ' tomos' : '¿? tomos'}${hasPrice(s) && T ? ' · ~' + money(fullCost(s)) : ''}</p>`}
     </div></article>`;
 }
 function row(s) {
@@ -1014,9 +1197,9 @@ function gapsList() { return lib().filter(s => missing(s).length && s.colStatus 
 function viewWishlist() {
   const W = wish().sort((a, b) => b.priority - a.priority || b.addedAt - a.addedAt);
   const G = gapsList();
-  const costW = W.reduce((a, s) => a + total(s) * (+s.price || 0), 0);
+  const costW = W.reduce((a, s) => a + fullCost(s), 0);
   const missV = G.reduce((a, s) => a + missing(s).length, 0);
-  const costG = G.reduce((a, s) => a + missing(s).length * (+s.price || 0), 0);
+  const costG = G.reduce((a, s) => a + missCost(s), 0);
   return `
   <div class="pagehead"><div><h1>💖 Lista de deseos</h1><p>Lo que quieres empezar y lo que te falta para completar.</p></div>
     <div class="row"><button class="btn" data-action="copyList">📋 Copiar lista de la compra</button><button class="btn primary" data-action="add" data-list="wishlist">＋ Añadir deseo</button></div></div>
@@ -1030,7 +1213,7 @@ function viewWishlist() {
   <h2 class="sec">🧩 Tomos que me faltan</h2>
   ${G.length ? `<div class="list">${G.map(s => { const m = missing(s); return `
     <div class="gap"><div data-open="${s.id}">${coverHTML(s)}</div>
-      <div><b data-open="${s.id}">${esc(s.title)}</b><small>Faltan ${m.length}: ${ranges(m)}${s.price ? ' · ~' + money(m.length * s.price) : ''}${s.colStatus === 'paused' ? ' · ⏸️ en pausa' : ''}</small><div class="bar"><i style="width:${pct(s)}%"></i></div></div>
+      <div><b data-open="${s.id}">${esc(s.title)}</b><small>Faltan ${m.length}: ${ranges(m)}${hasPrice(s) ? ' · ~' + money(missCost(s)) : ''}${s.colStatus === 'paused' ? ' · ⏸️ en pausa' : ''}</small><div class="bar"><i style="width:${pct(s)}%"></i></div></div>
       <button class="btn sm primary" data-action="buyNext" data-id="${s.id}">🛒 Tengo el #${m[0]}</button></div>`; }).join('')}</div>`
   : `<div class="card-box empty"><div class="kao">ヾ(＾∇＾)</div><h3>¡No te falta ningún tomo!</h3></div>`}`;
 }
@@ -1046,7 +1229,7 @@ function shoppingText() {
 /* ---------- AJUSTES ---------- */
 function viewSettings() {
   const size = new Blob([localStorage.getItem(LS_KEY) || '']).size;
-  const al = DB.series.filter(s => s.anilistId).length;
+  const al = DB.series.filter(s => s.anilistId).length, lm = DB.series.filter(s => s.lmId).length;
   return `
   <div class="pagehead"><div><h1>⚙️ Ajustes</h1><p>Personaliza tu Mangateca y guarda copias de seguridad.</p></div></div>
   <div class="setgrid">
@@ -1066,12 +1249,16 @@ function viewSettings() {
       <p>Actualiza portada, estado de publicación y nº de tomos de las ${al} obras vinculadas a AniList (respeta las que tengan la sincronización de tomos desactivada).</p>
       <div class="row"><button class="btn" data-action="refreshAll" ${al ? '' : 'disabled'}>🔄 Actualizar todas</button></div>
     </div>
+    <div class="card-box"><h3>🔖 Listado Manga</h3>
+      <p>Actualiza editorial, precios, tomos publicados en España y próximas fechas de las ${lm} obras vinculadas a <a href="${LM_WEB}" target="_blank" rel="noopener">listadomanga.es</a>. Para vincular una obra, ábrela y pulsa «🔖 Edición española».${syncOn() ? '' : ' Necesita la conexión con Google Drive.'}</p>
+      <div class="row"><button class="btn" data-action="lmRefreshAll" ${lm && syncOn() ? '' : 'disabled'}>🔄 Actualizar todas</button></div>
+    </div>
     <div class="card-box"><h3>⚠️ Zona peligrosa</h3>
       <p>Borra todas las obras de este navegador. Exporta una copia antes por si acaso.</p>
       <div class="row"><button class="btn danger" data-action="wipe">🗑️ Borrar todo</button></div>
     </div>
   </div>
-  <p class="muted" style="text-align:center;margin-top:30px">Mangateca ♡ · datos de obras y portadas cortesía de <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a></p>`;
+  <p class="muted" style="text-align:center;margin-top:30px">Mangateca ♡ · datos de obras y portadas cortesía de <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a> y de la edición española, de <a href="${LM_WEB}" target="_blank" rel="noopener">Listado Manga</a></p>`;
 }
 
 /* ---------- DETALLE ---------- */
@@ -1094,12 +1281,14 @@ function detailHTML(s) {
       <dl class="facts">
         ${s.authors ? `<div><dt>Autoría</dt><dd>${esc(s.authors)}</dd></div>` : ''}
         ${s.publisher || s.edition ? `<div><dt>Editorial</dt><dd>${esc(s.publisher)}${s.edition ? ' · ' + esc(s.edition) : ''}</dd></div>` : ''}
+        ${s.lmFormat ? `<div><dt>Formato</dt><dd>${esc(s.lmFormat)}</dd></div>` : ''}
         ${s.price ? `<div><dt>Precio/tomo</dt><dd>${money(s.price)}</dd></div>` : ''}
+        ${s.lmNext ? `<div><dt>Próximo en España</dt><dd>nº ${+s.lmNext.n || '?'}${s.lmNext.fecha ? ' · ' + esc(fmtDate(s.lmNext.fecha)) : ' · sin fecha'}</dd></div>` : ''}
         <div><dt>Añadida</dt><dd>${new Date(s.addedAt).toLocaleDateString('es-ES')}</dd></div>
       </dl>
       <div class="stars" title="Tu valoración">${stars}</div>
       ${s.genres?.length ? `<div class="genres">${s.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
-      <div class="links">${s.anilistId ? `<a href="https://anilist.co/manga/${+s.anilistId}" target="_blank" rel="noopener">AniList ↗</a>` : ''}${safeUrl(s.link) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">Enlace ↗</a>` : ''}</div>
+      <div class="links">${s.anilistId ? `<a href="https://anilist.co/manga/${+s.anilistId}" target="_blank" rel="noopener">AniList ↗</a>` : ''}${s.lmId ? `<a href="${LM_WEB}/coleccion.php?id=${+s.lmId}" target="_blank" rel="noopener">Listado Manga ↗</a>` : ''}${safeUrl(s.link) && !s.link.startsWith(LM_WEB) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">Enlace ↗</a>` : ''}</div>
     </div>
   </div>
   ${isLib ? `
@@ -1108,7 +1297,7 @@ function detailHTML(s) {
     <div class="mini"><b>${o}/${T}</b><small>tengo</small></div>
     <div class="mini"><b>${T - o}</b><small>faltan</small></div>
     <div class="mini"><b>${r}</b><small>leídos</small></div>
-    <div class="mini"><b>${money(o * (+s.price || 0))}</b><small>invertido</small></div>
+    <div class="mini"><b>${money(spentOn(s))}</b><small>invertido</small></div>
   </div>
   <div class="row between">
     <label class="toggle">Estado de mi colección: <select class="inline" data-field="colStatus" data-id="${s.id}">${opts(COL, s.colStatus)}</select></label>
@@ -1122,12 +1311,12 @@ function detailHTML(s) {
     <button class="btn sm ghost" data-action="bulk" data-mode="clear" data-id="${s.id}">🧽 Limpiar</button>
     <button class="btn sm ghost" data-action="bulk" data-mode="minus" data-id="${s.id}" ${T ? '' : 'disabled'}>－ Quitar último</button>
   </div>
-  ${miss.length ? `<p class="missing">🧩 Te faltan: <b>${ranges(miss)}</b>${s.price ? ` · ~${money(miss.length * s.price)}` : ''}</p>`
+  ${miss.length ? `<p class="missing">🧩 Te faltan: <b>${ranges(miss)}</b>${hasPrice(s) ? ` · ~${money(missCost(s))}` : ''}</p>`
     : T ? `<p class="missing ok">🎉 ¡Tienes todos los tomos ${s.pubStatus === 'finished' ? 'de la obra' : 'publicados'}!</p>` : `<p class="missing">Indica cuántos tomos tiene con ＋ o editando la obra.</p>`}
   ` : `
   <div class="dstats">
     <div class="mini"><b>${T || '¿?'}</b><small>tomos</small></div>
-    <div class="mini"><b>${money(T * (+s.price || 0))}</b><small>coste estimado</small></div>
+    <div class="mini"><b>${money(fullCost(s))}</b><small>coste estimado</small></div>
     <div class="mini prio">${[1,2,3].map(i => `<button class="${i <= s.priority ? 'on' : ''}" data-action="prio" data-id="${s.id}" data-v="${i}" title="${PRIO[i]}">♥</button>`).join('')}<small style="display:block">${PRIO[s.priority]}</small></div>
   </div>`}
   <label class="block">📝 Notas<textarea data-field="notes" data-id="${s.id}" rows="3" placeholder="Edición, estado de los tomos, dónde lo compré, extras…">${esc(s.notes)}</textarea></label>
@@ -1135,6 +1324,8 @@ function detailHTML(s) {
   <div class="actions">
     <button class="btn danger" data-action="delete" data-id="${s.id}">🗑️ Eliminar</button>
     ${s.anilistId ? `<button class="btn" data-action="refresh" data-id="${s.id}">🔄 AniList</button>` : ''}
+    ${s.lmId ? `<button class="btn" data-action="lmRefresh" data-id="${s.id}">🔄 Listado Manga</button>`
+      : `<button class="btn" data-action="lmLink" data-id="${s.id}" title="Trae editorial, formato, precios y tomos de la edición española">🔖 Edición española</button>`}
     ${isLib ? `<button class="btn" data-action="towish" data-id="${s.id}">💖 Mover a deseos</button>` : ''}
     <button class="btn" data-action="edit" data-id="${s.id}">✏️ Editar</button>
     ${isLib ? '' : `<button class="btn primary" data-action="tolib" data-id="${s.id}">🛍️ ¡Ya lo tengo!</button>`}
@@ -1204,6 +1395,8 @@ function mediaToDraft(m, list) {
 }
 function applyMedia(s, m) {
   const ch = [];
+  // Si la obra está vinculada a Listado Manga, mandan los tomos y el estado de la edición española.
+  if (s.lmId) m = Object.assign({}, m, {volumes: 0, status: null});
   if (s.syncVolumes !== false && m.volumes && m.volumes > s.vols.length) { ch.push(`tomos ${s.vols.length}→${m.volumes}`); while (s.vols.length < m.volumes) s.vols.push(0); if (s.colStatus === 'completed') s.colStatus = 'collecting'; }
   const ps = AL_STATUS[m.status];
   if (ps && ps !== s.pubStatus) { ch.push(`estado: ${PUB[ps]}`); s.pubStatus = ps; }
@@ -1215,14 +1408,110 @@ function applyMedia(s, m) {
   return ch;
 }
 
+/* ---------- LISTADO MANGA (edición española, a través del servidor de Apps Script) ---------- */
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+function fmtDate(d) { // '2026-12-04' → '4 dic 2026'; '2026-12' → 'dic 2026'
+  const m = String(d || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
+  return m ? `${m[3] ? +m[3] + ' ' : ''}${MESES_CORTOS[+m[2] - 1]} ${m[1]}` : '';
+}
+async function lmCall(action, data = {}) {
+  if (!syncOn()) throw new Error('Para usar Listado Manga conecta antes Google Drive en ⚙️ Ajustes: la búsqueda pasa por tu servidor de Apps Script.');
+  if (!navigator.onLine) throw new Error('Sin conexión a internet.');
+  const res = await fetch(SYNC.url, {method:'POST', body:JSON.stringify(Object.assign({action, token:SYNC.token}, data)), redirect:'follow'});
+  let j;
+  try { j = await res.json(); } catch { throw new Error('Respuesta no válida de tu servidor de Apps Script.'); }
+  if (!j.ok) throw new Error(/Acción desconocida/.test(j.error || '') ? 'Tu servidor de Apps Script es de una versión anterior. Actualiza Code.gs (⚙️ Ajustes → Cómo configurarlo) y crea una nueva versión de la implementación.' : j.error || 'Error desconocido');
+  return j;
+}
+const lmStatus = f => { const e = (f.numerosEs?.estado || '').toLowerCase(); return /abierta|curso/.test(e) ? 'ongoing' : /complet|finaliz/.test(e) ? 'finished' : /cancel|interrump|abandon/.test(e) ? 'cancelled' : 'unknown'; };
+const lmTotal = f => Math.max(+f.numerosEs?.n || 0, f.tomos.length + f.noEditados.length);
+function lmPrices(f) { const p = []; f.tomos.forEach(t => { if (t.n && t.precio) p[t.n - 1] = t.precio; }); return Array.from(p, x => x || 0); }
+function lmMainPrice(f) { // el precio más repetido (el último publicado si hay empate)
+  const c = {}; let best = 0;
+  f.tomos.forEach(t => { if (!t.precio) return; c[t.precio] = (c[t.precio] || 0) + 1; if (!best || c[t.precio] >= c[best]) best = t.precio; });
+  return best;
+}
+function lmNext(f) {
+  const t = f.tomos.find(t => t.fecha && t.fecha > today()) || f.noEditados[0];
+  return t ? {n: t.n, fecha: t.fecha || ''} : null;
+}
+function lmEdition(title) { const m = String(title).match(/\(([^)]*)\)\s*$/); return m && !/^(castellano|catal[aà]n?|tomos)$/i.test(m[1]) ? m[1] : ''; }
+function lmCleanTitle(title) { return String(title).replace(/\s*\((castellano|tomos)\)\s*$/i, ''); }
+function lmDraft(f, list, type) {
+  return {list, title:lmCleanTitle(f.titulo), altTitle:f.tituloOriginal, type:TYPES[type] ? type : 'manga', authors:f.autores, publisher:f.editorial,
+    edition:lmEdition(f.titulo), cover:f.tomos[0]?.portada || f.noEditados[0]?.portada || '', pubStatus:lmStatus(f), vols:Array(lmTotal(f)).fill(0),
+    price:lmMainPrice(f), synopsis:f.sinopsis, genres:[], lmId:f.id, lmFormat:f.formato, lmPrices:lmPrices(f), lmNext:lmNext(f), syncVolumes:true,
+    colStatus:'collecting', priority:2};
+}
+function applyLM(s, f) {
+  const ch = [], T = lmTotal(f);
+  if (s.syncVolumes !== false && T > s.vols.length) { ch.push(`tomos ${s.vols.length}→${T}`); while (s.vols.length < T) s.vols.push(0); if (s.colStatus === 'completed') s.colStatus = 'collecting'; }
+  const ps = lmStatus(f);
+  if (ps !== 'unknown' && ps !== s.pubStatus) { ch.push(`estado: ${PUB[ps]}`); s.pubStatus = ps; }
+  if (f.editorial && f.editorial !== s.publisher) { ch.push('editorial: ' + f.editorial); s.publisher = f.editorial; }
+  const p = lmMainPrice(f);
+  if (p && p !== +s.price) { ch.push('precio: ' + money(p)); s.price = p; }
+  const prices = lmPrices(f);
+  if (JSON.stringify(prices) !== JSON.stringify(s.lmPrices || [])) { if (!ch.length && s.lmId) ch.push('precios por tomo'); s.lmPrices = prices; }
+  const next = lmNext(f);
+  if (JSON.stringify(next) !== JSON.stringify(s.lmNext || null)) { if (next) ch.push(`próximo: nº ${next.n}${next.fecha ? ' (' + fmtDate(next.fecha) + ')' : ''}`); s.lmNext = next; }
+  if (!s.cover && f.tomos[0]?.portada) { s.cover = f.tomos[0].portada; ch.push('portada'); }
+  if (!s.authors && f.autores) s.authors = f.autores;
+  if (!s.synopsis && f.sinopsis) s.synopsis = f.sinopsis;
+  if (!s.edition) s.edition = lmEdition(f.titulo);
+  if (!s.lmId) ch.unshift('vinculada a Listado Manga');
+  s.lmId = f.id; s.lmFormat = f.formato;
+  if (ch.length) s.updatedAt = Date.now();
+  return ch;
+}
+function lmSearchHTML(q = '') {
+  if (!syncOn()) return `<div class="empty" style="padding:20px"><div class="kao">🔖</div><h3>Edición española con Listado Manga</h3>
+    <p>Trae la editorial española, el formato, los precios y las fechas de cada tomo desde <a href="${LM_WEB}" target="_blank" rel="noopener">listadomanga.es</a>.</p>
+    <p class="hint">Para usarlo, conecta antes la app a Google Drive: la búsqueda pasa por tu propio servidor de Apps Script.</p>
+    <button class="btn primary" data-nav="settings">⚙️ Ir a Ajustes</button></div>`;
+  return `<form id="lmForm" class="row">
+      <input id="lmQ" type="search" placeholder="Título en España. Ej: Frieren, Spy x Family, One Piece…" style="flex:3 1 220px" value="${esc(q)}" required>
+      <button class="btn primary" type="submit">Buscar</button>
+    </form>
+    <p class="hint" style="margin-top:8px">💡 Datos de la edición española: editorial, formato, precio y fecha de cada tomo. Fuente: <a href="${LM_WEB}" target="_blank" rel="noopener">Listado Manga</a>.</p>
+    <div id="lmRes"></div>`;
+}
+async function doLmSearch() {
+  const q = $('#lmQ').value.trim(); if (!q) return;
+  const box = $('#lmRes');
+  box.innerHTML = `<div class="loading"><span class="spin">🌸</span> Buscando en Listado Manga…</div>`;
+  try {
+    LM_RESULTS = (await lmCall('lmBuscar', {q})).results || [];
+    if (!LM_RESULTS.length) { box.innerHTML = `<div class="empty"><div class="kao">(・_・;)</div><p>Sin resultados. Prueba con el título con el que se publica en España.</p></div>`; return; }
+    const have = new Set(DB.series.map(s => s.lmId).filter(Boolean));
+    box.innerHTML = `<div class="results">${LM_RESULTS.map((r, i) => {
+      const t = TYPES[r.type] || TYPES.manga;
+      return `<button class="res" data-action="lmPick" data-i="${i}">${coverHTML({title:r.title, type:r.type})}<div><b>${esc(r.title)}</b>
+        <small>${t.e} ${t.l} · 🔖 Listado Manga</small>${have.has(r.id) ? '<em>Ya en tu colección</em>' : ''}</div></button>`;
+    }).join('')}</div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="empty"><div class="kao">(╥﹏╥)</div><p>${esc(e.message)}</p></div>`;
+  }
+}
+function openLmLink(s) { // vincula una obra que ya existe con su ficha española
+  LM_TARGET = s.id;
+  closeAll();
+  openModal(`<h2>🔖 Edición española de «${esc(s.title)}»</h2><p class="muted">Elige la edición que tienes. Se actualizarán la editorial, el precio, el formato y los tomos publicados en España; tus tomos marcados no cambian.</p>
+    <div id="addBody">${lmSearchHTML(lmCleanTitle(s.title))}</div>`, 'wide');
+  if (syncOn()) doLmSearch();
+}
+
 function openAdd(list = 'library', tab = 'search') {
-  ADD_LIST = list;
+  ADD_LIST = list; LM_TARGET = null;
   closeAll();
   openModal(`
     <h2>${list === 'wishlist' ? '💖 Añadir a deseos' : '✨ Añadir a mi biblioteca'}</h2>
-    <div class="seg"><button class="${tab === 'search' ? 'on' : ''}" data-action="addtab" data-v="search">🔍 Buscar en AniList</button><button class="${tab === 'manual' ? 'on' : ''}" data-action="addtab" data-v="manual">✍️ Añadir a mano</button></div>
-    <div id="addBody">${tab === 'search' ? searchHTML() : manualIntro()}</div>`, 'wide');
-  setTimeout(() => $('#alQ')?.focus(), 50);
+    <div class="seg"><button class="${tab === 'search' ? 'on' : ''}" data-action="addtab" data-v="search">🔍 AniList</button><button class="${tab === 'lm' ? 'on' : ''}" data-action="addtab" data-v="lm">🔖 Listado Manga</button><button class="${tab === 'manual' ? 'on' : ''}" data-action="addtab" data-v="manual">✍️ A mano</button></div>
+    <div id="addBody">${addTabHTML(tab)}</div>`, 'wide');
+  setTimeout(() => ($('#alQ') || $('#lmQ'))?.focus(), 50);
+}
+function addTabHTML(tab) {
+  return tab === 'search' ? searchHTML() : tab === 'lm' ? lmSearchHTML() : manualIntro();
 }
 function searchHTML() {
   return `<form id="alForm" class="row">
@@ -1289,7 +1578,7 @@ function openForm(draft, isNew) {
         <label class="only-lib">Estado de mi colección<select name="colStatus">${opts(COL, d.colStatus || 'collecting')}</select></label>
         <label class="only-wish">Prioridad<select name="priority">${opts({1:'♥ Algún día', 2:'♥♥ Me apetece', 3:'♥♥♥ ¡Lo necesito!'}, d.priority || 2)}</select></label>
         <label class="full">Enlace (tienda, web de la editorial…)<input name="link" type="url" value="${esc(d.link || '')}" placeholder="https://"></label>
-        ${d.anilistId ? `<label class="full check"><input type="checkbox" name="syncVolumes" ${d.syncVolumes !== false ? 'checked' : ''}> Sincronizar nº de tomos con AniList (desmárcalo si tu edición tiene distinto nº de tomos)</label>` : ''}
+        ${d.anilistId || d.lmId ? `<label class="full check"><input type="checkbox" name="syncVolumes" ${d.syncVolumes !== false ? 'checked' : ''}> Sincronizar nº de tomos con ${d.lmId ? 'Listado Manga' : 'AniList'} (desmárcalo si tu edición tiene distinto nº de tomos)</label>` : ''}
         <label class="full">Notas<textarea name="notes" rows="2">${esc(d.notes || '')}</textarea></label>
       </div>
     </div>
@@ -1306,7 +1595,7 @@ async function saveForm(f) {
     list: g('list') || 'library', title: g('title'), altTitle: g('altTitle'), type: g('type'), pubStatus: g('pubStatus'),
     authors: g('authors'), publisher: g('publisher'), edition: g('edition'), price: Math.max(0, parseFloat(g('price').replace(',', '.')) || 0),
     colStatus: g('colStatus') || 'collecting', priority: +g('priority') || 2, link: safeUrl(g('link')), notes: g('notes'), cover: safeImg(g('cover')),
-    syncVolumes: d.anilistId ? fd.has('syncVolumes') : true,
+    syncVolumes: d.anilistId || d.lmId ? fd.has('syncVolumes') : true,
   });
   if (!d.title) return toast('El título es obligatorio', 'err');
   let vols = Array.isArray(d.vols) ? d.vols.slice(0, T) : [];
@@ -1412,10 +1701,34 @@ document.addEventListener('click', async e => {
     case 'close': closeModal(); break;
     case 'theme': DB.settings.theme = DB.settings.theme === 'dark' ? 'light' : 'dark'; save(); applyTheme(); if (UI.view === 'settings') render(); break;
     case 'add': openAdd(a.dataset.list || (UI.view === 'wishlist' ? 'wishlist' : 'library')); break;
-    case 'addtab': $('#addBody').innerHTML = a.dataset.v === 'search' ? searchHTML() : manualIntro(); a.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === a)); $('#alQ')?.focus(); break;
+    case 'addtab': $('#addBody').innerHTML = addTabHTML(a.dataset.v); a.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === a)); ($('#alQ') || $('#lmQ'))?.focus(); break;
+    case 'lmPick': {
+      const r = LM_RESULTS[+a.dataset.i]; if (!r) return;
+      a.disabled = true; a.querySelector('small').innerHTML = '<span class="spin">🌸</span> Cargando la ficha…';
+      try {
+        const f = (await lmCall('lmFicha', {id:r.id})).ficha;
+        const target = LM_TARGET && byId(LM_TARGET);
+        if (target) {
+          const ch = applyLM(target, f); save(); closeAll(); render(); openDetail(target.id);
+          toast('🔖 ' + (ch.length ? ch.join(', ') : 'Ya estaba al día') + ' ' + kao());
+        } else openForm(lmDraft(f, ADD_LIST, r.type), true);
+      } catch (err) { toast(err.message, 'err'); a.disabled = false; a.querySelector('small').textContent = '⚠️ No se pudo cargar. Vuelve a intentarlo.'; }
+      break;
+    }
+    case 'lmLink': openLmLink(s); break;
+    case 'lmRefresh': try { a.disabled = true; a.innerHTML = '<span class="spin">🌸</span>'; const f = (await lmCall('lmFicha', {id:s.lmId})).ficha; const ch = applyLM(s, f); save(); refreshUI(id); toast(ch.length ? '🔖 Actualizado: ' + ch.join(', ') : '✨ Ya estaba al día'); } catch (err) { toast(err.message, 'err'); refreshUI(id); } break;
+    case 'lmRefreshAll': {
+      const ss = DB.series.filter(x => x.lmId); a.disabled = true;
+      let n = 0, done = 0, fail = 0;
+      for (const x of ss) {
+        a.innerHTML = `<span class="spin">🌸</span> ${++done}/${ss.length}…`;
+        try { const f = (await lmCall('lmFicha', {id:x.lmId})).ficha; if (applyLM(x, f).length) n++; } catch (err) { fail++; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); break; } }
+      }
+      save(); toast(`🔖 ${n} obra${n === 1 ? '' : 's'} con cambios${fail ? ` · ${fail} con error` : ''} ${kao()}`); render(); break;
+    }
     case 'manual': openForm({list: ADD_LIST, type: 'europeo', vols: [], pubStatus: 'ongoing', colStatus: 'collecting', priority: 2}, true); break;
     case 'pick': openForm(mediaToDraft(AL_RESULTS[+a.dataset.i], ADD_LIST), true); break;
-    case 'backAdd': openAdd(ADD_LIST, FORM_DRAFT?.anilistId ? 'search' : 'manual'); break;
+    case 'backAdd': openAdd(ADD_LIST, FORM_DRAFT?.lmId ? 'lm' : FORM_DRAFT?.anilistId ? 'search' : 'manual'); break;
     case 'cancelEdit': closeAll(); if (FORM_DRAFT?.id) openDetail(FORM_DRAFT.id); break;
     case 'clearCover': setFormCover(''); $('#seriesForm').coverUrl.value = ''; break;
     case 'ftype': UI.type = a.dataset.v; render(); break;
@@ -1494,6 +1807,7 @@ function rangeDialog(s) {
 document.addEventListener('submit', e => {
   if (e.target.id === 'seriesForm') { e.preventDefault(); saveForm(e.target); }
   if (e.target.id === 'alForm') { e.preventDefault(); doSearch(); }
+  if (e.target.id === 'lmForm') { e.preventDefault(); doLmSearch(); }
 });
 let notesTimer;
 document.addEventListener('input', e => {
@@ -1519,6 +1833,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- inicio ---------- */
+DB = load();
 applyTheme();
 render();
 setSyncStatus(SYNC.status);
