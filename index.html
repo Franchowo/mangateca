@@ -1161,7 +1161,10 @@ async function anilist(query, variables) {
 }
 async function anilistSearch(q, fmt) {
   const f = fmt === 'manga' ? ['MANGA', 'ONE_SHOT'] : fmt === 'novel' ? ['NOVEL'] : null;
-  const d = await anilist(`query($s:String,$f:[MediaFormat]){Page(perPage:24){media(search:$s,type:MANGA,format_in:$f,sort:[SEARCH_MATCH]){${AL_FIELDS}}}}`, {s:q, f});
+  // AniList responde 500 si format_in llega como null, así que solo se envía cuando hay filtro.
+  const d = f
+    ? await anilist(`query($s:String,$f:[MediaFormat]){Page(perPage:24){media(search:$s,type:MANGA,format_in:$f,sort:[SEARCH_MATCH]){${AL_FIELDS}}}}`, {s:q, f})
+    : await anilist(`query($s:String){Page(perPage:24){media(search:$s,type:MANGA,sort:[SEARCH_MATCH]){${AL_FIELDS}}}}`, {s:q});
   return d.Page.media;
 }
 async function anilistByIds(ids) {
