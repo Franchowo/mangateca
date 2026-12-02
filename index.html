@@ -358,6 +358,34 @@ h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .shopit span{display:flex;flex-direction:column}
 .shopit small{color:var(--muted);font-weight:700}
 .shopit input:checked+span{text-decoration:line-through;opacity:.55}
+/* ---------- fase 4 ---------- */
+.calnav{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+.calnav b{font-size:var(--fs-3);text-transform:capitalize}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cdow{font-weight:800;color:var(--muted);font-size:var(--fs-1);padding:4px 0}
+.cday{position:relative;padding:8px 0;border-radius:10px;font-weight:700;font-size:var(--fs-2)}
+.cday.has{background:var(--pink-soft);color:var(--text);font-weight:800}
+.cday.today{outline:2px solid var(--accent-ink);outline-offset:-2px}
+.cday i{position:absolute;top:2px;right:4px;font-style:normal;font-size:10px;line-height:1;min-width:14px;padding:2px 3px;border-radius:99px;background:var(--grad-strong);color:#fff}
+.spendnow{margin:4px 0 8px}.spendnow b{font-family:Fredoka,Nunito,sans-serif;font-size:var(--fs-4)}
+.bar.over>i{background:var(--danger-ink)}
+.mbars{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:110px;margin-top:14px}
+.mbars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.mbars i{display:block;width:100%;min-height:3px;border-radius:8px 8px 3px 3px;background:var(--grad-strong)}
+.mbars small{color:var(--muted);font-weight:700}
+.card.stack .cv::before,.card.stack .cv::after{content:"";position:absolute;inset:0;border-radius:16px;background:var(--violet-soft);border:2px solid var(--line);z-index:-1}
+.card.stack .cv::before{transform:translate(6px,-6px) rotate(3deg)}
+.card.stack .cv::after{transform:translate(3px,-3px) rotate(1.5deg)}
+.card.stack .cv{isolation:isolate}
+.shelfv{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px;padding:14px 14px 0;border-radius:var(--radius);background:var(--card);border:2px solid var(--line);box-shadow:var(--shadow)}
+.shelfv::after{content:"";flex-basis:100%;height:12px;margin:0 -14px;border-radius:0 0 var(--radius) var(--radius);background:color-mix(in srgb,var(--violet) 35%,var(--card))}
+.spine{width:var(--w);height:200px;border:0;border-radius:6px 6px 2px 2px;background:var(--bgc);color:#2c2240;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 2px;box-shadow:inset -3px 0 0 rgba(0,0,0,.08),inset 3px 0 0 rgba(255,255,255,.35);transition:transform .15s}
+.spine:hover,.spine:focus-visible{transform:translateY(-8px)}
+.spine span{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:800;font-size:var(--fs-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-height:160px}
+.spine i{font-style:normal;font-weight:800;font-size:var(--fs-1)}
+.scanbox{position:relative;margin-top:12px;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3}
+.scanbox video{width:100%;height:100%;object-fit:cover}
+.scanbox i{position:absolute;left:12%;right:12%;top:50%;height:2px;background:#ff5c86;box-shadow:0 0 12px #ff5c86}
 /* formulario en dos pasos */
 .fsum{display:grid;grid-template-columns:90px 1fr;gap:14px;align-items:center;margin-bottom:14px}
 .fsum h3{margin:0 0 4px}
@@ -417,6 +445,7 @@ details.more[open]>summary{margin-bottom:14px}
   .stats.row1 .stat{flex-basis:128px;padding:10px 12px}
   .stats.row1 .stat b{font-size:1.4rem}
   .wtabs button{font-size:var(--fs-1)}
+  .spine{height:160px}.spine span{max-height:120px}
   /* ficha a pantalla completa en el móvil, con la barra de acciones fija abajo */
   .overlay:has(.modal.sheet){padding:0}
   .modal.sheet{width:100%;height:100%;max-height:none;border-radius:0;border:0;padding:16px 16px 0;animation:slideup .25s ease-out}
@@ -570,7 +599,10 @@ function copiaManual() {
 }
 
 /* ---------- API web ---------- */
-function doGet() {
+function doGet(e) {
+  // ?ver=<código> → página de solo lectura para compartir (ver «Compartir» más abajo).
+  // Ojo: no sirve ?c=, Google reserva ese parámetro y responde con un error 400.
+  if (e && e.parameter && e.parameter.ver) return compartida_(String(e.parameter.ver));
   return json_({ok: true, app: 'Mangateca', mensaje: '🌸 El servidor de Mangateca funciona. Pega esta URL en la app.'});
 }
 
@@ -582,6 +614,7 @@ function doPost(e) {
     if (!clave) throw new Error('Falta la configuración: ejecuta la función «configurar» en Apps Script.');
     if (req.token !== clave) throw new Error('Clave incorrecta.');
     if (/^lm/.test(req.action || '')) return json_(listadoManga_(req)); // no toca la hoja: sin bloqueo
+    if (req.action === 'shareGet' || req.action === 'shareSet') return json_(compartir_(req));
     lock = LockService.getScriptLock();
     lock.waitLock(30000);
     prepararHojas_();
@@ -941,6 +974,65 @@ function lmTomo_(celda) {
     extra: lineas.slice(1).filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
   };
 }
+
+/* ---------- Compartir: página de solo lectura ---------- */
+// El enlace lleva un código propio, distinto de la CLAVE: quien lo tiene solo puede ver, nunca cambiar.
+// Modos: 'off' (desactivado), 'wish' (lista de deseos y tomos que faltan), 'all' (además, la colección).
+function compartir_(req) {
+  const props = PropertiesService.getScriptProperties();
+  if (req.action === 'shareSet') {
+    const mode = ['off', 'wish', 'all'].indexOf(req.mode) >= 0 ? req.mode : 'wish';
+    if (mode !== 'off' && (req.rotate || !props.getProperty('SHARE_TOKEN'))) {
+      props.setProperty('SHARE_TOKEN', Utilities.getUuid().replace(/-/g, '').slice(0, 20));
+    }
+    props.setProperty('SHARE_MODE', mode);
+  }
+  const mode = props.getProperty('SHARE_MODE') || 'off';
+  return {ok: true, mode: mode, token: mode === 'off' ? '' : (props.getProperty('SHARE_TOKEN') || '')};
+}
+
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
+function compartida_(codigo) {
+  const props = PropertiesService.getScriptProperties();
+  const mode = props.getProperty('SHARE_MODE') || 'off', token = props.getProperty('SHARE_TOKEN') || '';
+  const salida = html => HtmlService.createHtmlOutput(html).setTitle('Mangateca · colección compartida')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  if (mode === 'off' || !token || codigo !== token) {
+    return salida('<p style="font-family:sans-serif;padding:24px">Este enlace no existe o ya no está activo.</p>');
+  }
+  const st = leerEstado_();
+  const ajustes = st.settings || {};
+  const nombre = ajustes.name ? esc_(ajustes.name) : '';
+  const portada = s => /^https?:\/\//.test(s.cover || '')
+    ? '<img src="' + esc_(s.cover) + '" alt="" loading="lazy">'
+    : '<span class="ph">' + esc_(String(s.title || '?').slice(0, 2).toUpperCase()) + '</span>';
+  const vols = s => (Array.isArray(s.vols) ? s.vols : []);
+  const tengo = s => vols(s).filter(v => v > 0).length;
+  const faltan = s => { const out = []; vols(s).forEach((v, i) => { if (!v) out.push(i + 1); }); return rangos_(out); };
+  const porTitulo = (a, b) => String(a.title).localeCompare(String(b.title), 'es');
+  const deseos = st.series.filter(s => s.list === 'wishlist').sort((a, b) => (b.priority || 0) - (a.priority || 0) || porTitulo(a, b));
+  const biblio = st.series.filter(s => s.list !== 'wishlist').sort(porTitulo);
+  const huecos = biblio.filter(s => s.colStatus !== 'dropped' && tengo(s) < vols(s).length);
+  const fila = (s, sub) => '<li>' + portada(s) + '<div><b>' + esc_(s.title) + '</b><small>' + sub + '</small></div></li>';
+  let cuerpo = '';
+  if (huecos.length) cuerpo += '<h2>Tomos que me faltan</h2><ul>' + huecos.map(s => fila(s, 'Faltan: ' + esc_(faltan(s)) + (s.publisher ? ' · ' + esc_(s.publisher) : ''))).join('') + '</ul>';
+  if (deseos.length) cuerpo += '<h2>Obras que quiero empezar</h2><ul>' + deseos.map(s => fila(s, '♥'.repeat(s.priority || 1) + (vols(s).length ? ' · ' + vols(s).length + ' tomos' : '') + (s.publisher ? ' · ' + esc_(s.publisher) : ''))).join('') + '</ul>';
+  if (mode === 'all' && biblio.length) cuerpo += '<h2>Mi colección (' + biblio.length + ' obras)</h2><ul class="grid">' + biblio.map(s => '<li>' + portada(s) + '<b>' + esc_(s.title) + '</b><small>' + tengo(s) + '/' + vols(s).length + ' tomos</small></li>').join('') + '</ul>';
+  if (!cuerpo) cuerpo = '<p>Todavía no hay nada que enseñar.</p>';
+  return salida('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>' +
+    'body{margin:0;font-family:system-ui,sans-serif;background:#fff4fa;color:#3a2a4d}main{max-width:820px;margin:0 auto;padding:20px 16px 40px}' +
+    'h1{font-size:22px;margin:0 0 4px}p.sub{margin:0 0 18px;color:#6f5c84}h2{font-size:18px;margin:26px 0 10px}' +
+    'ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}li{display:flex;gap:12px;align-items:center;background:#fff;border:2px solid #f3d9ea;border-radius:14px;padding:8px}' +
+    'li img,li .ph{width:44px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;flex:none;background:#ffe4f1;display:grid;place-items:center;font-weight:800;color:#6f5c84}' +
+    'li b{display:block}li small{color:#6f5c84;font-weight:600}' +
+    'ul.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}ul.grid li{flex-direction:column;align-items:stretch;text-align:left}ul.grid li img,ul.grid li .ph{width:100%}' +
+    'footer{margin-top:30px;font-size:13px;color:#6f5c84}</style></head><body><main>' +
+    '<h1>🌸 ' + (nombre ? 'La colección de ' + nombre : 'Colección de manga') + '</h1><p class="sub">Solo lectura · se actualiza sola</p>' +
+    cuerpo + '<footer>Hecho con Mangateca ♡</footer></main></body></html>');
+}
 </script>
 
 <script>
@@ -1020,17 +1112,20 @@ function ranges(arr) {
   return out.join(', ');
 }
 
-function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, settings:{theme:'auto', themeChosen:false, currency:'€', name:'', titlePref:'romaji'}}; }
+function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, settings:{theme:'auto', themeChosen:false, currency:'€', name:'', titlePref:'romaji', budget:0}}; }
 // «Completa» = tienes todos los tomos publicados (en una serie en curso, «al día»). Es la única definición de la app.
 const isComplete = s => total(s) > 0 && owned(s) === total(s);
 function normalize(s) {
   const base = {id:uid(), list:'library', title:'Sin título', altTitle:'', type:'manga', anilistId:null, cover:'', authors:'', publisher:'', edition:'',
     pubStatus:'unknown', colStatus:'collecting', vols:[], price:0, rating:0, notes:'', genres:[], synopsis:'', priority:2, link:'',
-    syncVolumes:true, lmId:null, lmFormat:'', lmPrices:[], lmNext:null, addedAt:Date.now(), updatedAt:Date.now()};
+    syncVolumes:true, lmId:null, lmFormat:'', lmPrices:[], lmNext:null, lmUpcoming:[], buyDates:[], addedAt:Date.now(), updatedAt:Date.now()};
   const o = Object.assign(base, s);
   o.vols = Array.isArray(s.vols) ? s.vols.map(v => [0,1,2].includes(+v) ? +v : 0) : [];
   o.lmPrices = Array.isArray(o.lmPrices) ? o.lmPrices.map(p => Math.max(0, +p || 0)) : [];
   o.lmId = +o.lmId || null;
+  // fecha (AAAA-MM-DD) en que se marcó cada tomo como «lo tengo»; '' si no se sabe
+  o.buyDates = (Array.isArray(o.buyDates) ? o.buyDates : []).slice(0, o.vols.length).map((d, i) => o.vols[i] && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '');
+  o.lmUpcoming = Array.isArray(o.lmUpcoming) ? o.lmUpcoming.filter(u => u && +u.n).map(u => ({n: +u.n, fecha: /^\d{4}-\d{2}(-\d{2})?$/.test(u.fecha) ? u.fecha : ''})) : [];
   if (!TYPES[o.type]) o.type = 'otro';
   if (!PUB[o.pubStatus]) o.pubStatus = 'unknown';
   if (!COL[o.colStatus]) o.colStatus = 'collecting';
@@ -1068,7 +1163,7 @@ SYNC.status = SYNC.url ? 'pending' : '';
 let syncTimer = null, syncBusy = false, syncQueued = false, syncDirty = false;
 const syncOn = () => !!(SYNC.url && SYNC.token);
 function saveSyncCfg() { localStorage.setItem(SYNC_KEY, JSON.stringify({url: SYNC.url, token: SYNC.token, last: SYNC.last})); }
-function sharedSettings() { const {name, currency, titlePref} = DB.settings; return {name, currency, titlePref}; }
+function sharedSettings() { const {name, currency, titlePref, budget} = DB.settings; return {name, currency, titlePref, budget}; }
 function mergeState(a, b) {
   const deleted = Object.assign({}, a.deleted || {});
   Object.keys(b.deleted || {}).forEach(k => { deleted[k] = Math.max(+deleted[k] || 0, +b.deleted[k] || 0); });
@@ -1201,10 +1296,10 @@ function toast(msg, cls = '', {undo = null} = {}) {
   setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, undo ? 5000 : 2800);
 }
 // Deshacer cambios de tomos: se guarda el estado anterior y se restaura al pulsar «Deshacer».
-const snapshot = s => ({id: s.id, vols: [...s.vols], colStatus: s.colStatus});
+const snapshot = s => ({id: s.id, vols: [...s.vols], colStatus: s.colStatus, buyDates: [...(s.buyDates || [])]});
 function restore(snap) {
   const s = byId(snap.id); if (!s) return;
-  s.vols = [...snap.vols]; s.colStatus = snap.colStatus;
+  s.vols = [...snap.vols]; s.colStatus = snap.colStatus; s.buyDates = [...(snap.buyDates || [])];
   touch(s); refreshUI(s.id); toast('↩️ Deshecho');
 }
 function confetti() {
@@ -1255,6 +1350,7 @@ function openModal(html, cls = '') {
   return o;
 }
 addEventListener('popstate', () => {
+  stopScan();
   const all = document.querySelectorAll('.overlay');
   if (!all.length) return;
   all[all.length - 1].remove();
@@ -1262,11 +1358,12 @@ addEventListener('popstate', () => {
   else document.body.classList.remove('noscroll');
 });
 function closeModal() {
+  stopScan();
   const all = document.querySelectorAll('.overlay');
   if (all.length) all[all.length - 1].remove();
   if (all.length <= 1) document.body.classList.remove('noscroll');
 }
-function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.remove()); document.body.classList.remove('noscroll'); }
+function closeAll() { stopScan(); document.querySelectorAll('.overlay').forEach(o => o.remove()); document.body.classList.remove('noscroll'); }
 function ask(msg, {ok = 'Sí', cancel = 'Cancelar', alt = null, danger = false, title = '¿Seguro?'} = {}) {
   return new Promise(res => {
     const o = openModal(`<div class="pick"><p class="kao">${kao()}</p><h2>${esc(title)}</h2><p>${esc(msg)}</p>
@@ -1375,7 +1472,7 @@ function viewHome() {
     <div class="card-box"><h3>${ic('calendar')} Próximas novedades</h3>
       ${U.length ? U.slice(0, 3).map(s => mrow(s, `nº ${+s.lmNext.n || '?'} · ${s.lmNext.fecha ? esc(fmtDate(s.lmNext.fecha)) : 'sin fecha'}${s.list === 'wishlist' ? ' · 💖 deseo' : ''}`)).join('')
         : `<p class="muted">Vincula tus obras con Listado Manga («Datos de la obra → Vincular edición española») para ver aquí sus próximos tomos en España.</p>`}
-      ${U.length > 3 ? `<button class="linkbtn more" data-action="upcomingAll">Ver todas (${U.length}) →</button>` : ''}
+      ${U.length ? `<button class="linkbtn more" data-action="calendar">Ver el calendario →</button>` : ''}
     </div>
   </div>
   <div class="stats row1" aria-label="Cifras de tu colección">
@@ -1388,6 +1485,7 @@ function viewHome() {
     <div class="stat"><span class="e">${ic('heart')}</span><b>${wish().length}</b><small>en deseos</small></div>
   </div>
   <div class="dash">
+    ${spendCardHTML()}
     <div class="card-box"><h3>${ic('sparkles')} Casi completas</h3>
       ${almost.length ? almost.map(s => mrow(s, `<div class="bar" style="margin:5px 0 3px"><i style="width:${pct(s)}%"></i></div>${pct(s)}% · faltan ${total(s) - owned(s)}`)).join('') : '<p class="muted">Ninguna colección pasa del 70 % sin estar completa. ✨</p>'}
     </div>
@@ -1416,7 +1514,7 @@ const UIPREF_KEY = 'mangateca:ui';
 const UI_KEEP = ['type', 'col', 'sort', 'incomplete', 'layout', 'wtab'];
 try { Object.assign(UI, Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(UIPREF_KEY)) || {}).filter(([k]) => UI_KEEP.includes(k)))); } catch {}
 function saveUIPrefs() { try { localStorage.setItem(UIPREF_KEY, JSON.stringify(Object.fromEntries(UI_KEEP.map(k => [k, UI[k]])))); } catch {} }
-const SORTS = {updated:'↻ Últimas modificadas', added:'🆕 Recién añadidas', title:'🔤 Título A-Z', pctDesc:'📈 Más completas', pctAsc:'📉 Menos completas', missing:'🧩 Más tomos faltan', rating:'⭐ Mejor valoradas', unread:'📖 Más pendientes de leer'};
+const SORTS = {updated:'↻ Últimas modificadas', added:'🆕 Recién añadidas', title:'🔤 Título A-Z', pctDesc:'📈 Más completas', pctAsc:'📉 Menos completas', missing:'🧩 Más tomos faltan', rating:'⭐ Mejor valoradas', unread:'📖 Más pendientes de leer', publisher:'🏷️ Editorial', color:'🎨 Color'};
 function filterControls() {
   return `<label>Estado de la colección<select data-filter="col"><option value="all">Todos los estados</option>${opts(COL, UI.col)}</select></label>
     <label>Ordenar por<select data-filter="sort">${opts(SORTS, UI.sort)}</select></label>
@@ -1446,7 +1544,7 @@ function viewLibrary() {
   }).join('');
   return `
   <div class="pagehead"><div><h1>Mi biblioteca</h1><p>${L.length} obras · ${L.reduce((a, s) => a + owned(s), 0)} tomos</p></div>
-    <div class="row"><button class="btn sm ${UI.layout === 'grid' ? 'primary' : ''}" data-action="layout" data-v="grid" aria-pressed="${UI.layout === 'grid'}" aria-label="Ver portadas">${ic('grid')}<span class="lbl"> Portadas</span></button><button class="btn sm ${UI.layout === 'list' ? 'primary' : ''}" data-action="layout" data-v="list" aria-pressed="${UI.layout === 'list'}" aria-label="Ver lista">${ic('list')}<span class="lbl"> Lista</span></button></div></div>
+    <div class="row"><button class="btn sm ${UI.layout === 'grid' ? 'primary' : ''}" data-action="layout" data-v="grid" aria-pressed="${UI.layout === 'grid'}" aria-label="Ver portadas">${ic('grid')}<span class="lbl"> Portadas</span></button><button class="btn sm ${UI.layout === 'list' ? 'primary' : ''}" data-action="layout" data-v="list" aria-pressed="${UI.layout === 'list'}" aria-label="Ver lista">${ic('list')}<span class="lbl"> Lista</span></button><button class="btn sm ${UI.layout === 'shelf' ? 'primary' : ''}" data-action="layout" data-v="shelf" aria-pressed="${UI.layout === 'shelf'}" aria-label="Ver estantería de lomos">${ic('library')}<span class="lbl"> Lomos</span></button></div></div>
   <div class="toolbar">
     <div class="row tsearch">
       <input class="search" type="search" id="libSearch" placeholder="🔍 Buscar por título, autor, editorial, notas…" value="${esc(UI.q)}" aria-label="Buscar en la biblioteca">
@@ -1474,11 +1572,17 @@ function libResults() {
     title: (a, b) => a.title.localeCompare(b.title, 'es'), pctDesc: (a, b) => pct(b) - pct(a), pctAsc: (a, b) => pct(a) - pct(b),
     missing: (a, b) => (total(b) - owned(b)) - (total(a) - owned(a)), rating: (a, b) => b.rating - a.rating,
     unread: (a, b) => b.vols.filter(v => v === 1).length - a.vols.filter(v => v === 1).length,
+    publisher: (a, b) => (a.publisher || '~').localeCompare(b.publisher || '~', 'es') || a.title.localeCompare(b.title, 'es'),
+    color: (a, b) => hueOf(a) - hueOf(b),
   };
   L.sort(sorters[UI.sort] || sorters.updated);
   if (!lib().length) return `<div class="card-box empty"><div class="kao">${kao()}</div><h3>Aún no hay nada por aquí</h3><p>Pulsa ＋ para añadir tu primera colección.</p><button class="btn primary" data-action="add">${ic('plus')} Añadir obra</button></div>`;
   if (!L.length) return `<div class="card-box empty"><div class="kao">(・・;)ゞ</div><h3>Nada coincide con tus filtros</h3><button class="btn" data-action="clearFilter" data-k="all">Quitar filtros</button></div>`;
-  return UI.layout === 'list' ? `<div class="list">${L.map(row).join('')}</div>` : `<div class="grid">${L.map(card).join('')}</div>`;
+  if (UI.layout === 'shelf') return shelfHTML(L);
+  // varias ediciones de la misma obra se agrupan en una sola tarjeta
+  const G = groupEditions(L);
+  return UI.layout === 'list' ? `<div class="list">${G.map(g => g.length > 1 ? editionsRow(g) : row(g[0])).join('')}</div>`
+    : `<div class="grid">${G.map(g => g.length > 1 ? editionsCard(g) : card(g[0])).join('')}</div>`;
 }
 // Tras cambiar un filtro: resultados, chips activos y contador del botón «Filtros», sin tocar el buscador.
 function refreshLibrary() {
@@ -1563,6 +1667,8 @@ function shoppingText() {
 
 /* ---------- AJUSTES: agrupados en Datos y Drive, Apariencia y Fuentes; lo peligroso al final ---------- */
 function viewSettings() {
+  // estado del enlace para compartir: se pregunta al servidor una vez y se vuelve a pintar
+  if (syncOn() && SHARE === null) { SHARE = {mode: 'off'}; lmCall('shareGet').then(j => { SHARE = {mode: j.mode, token: j.token}; if (UI.view === 'settings') render(); }).catch(() => {}); }
   const size = new Blob([localStorage.getItem(LS_KEY) || '']).size;
   const al = DB.series.filter(s => s.anilistId).length, lm = DB.series.filter(s => s.lmId).length;
   return `
@@ -1575,6 +1681,11 @@ function viewSettings() {
       <div class="row"><button class="btn primary" data-action="exportJson">${ic('download')} Exportar JSON</button><button class="btn" data-action="import">${ic('upload')} Importar JSON</button></div>
       <div class="row"><button class="btn" data-action="exportCsv">${ic('sheet')} Exportar a Excel (CSV)</button></div>
     </div>
+    <div class="card-box"><h3>${ic('cart')} Presupuesto</h3>
+      <label>Presupuesto mensual para manga (${esc(cur())})<input type="number" min="0" step="1" inputmode="decimal" data-setting="budget" value="${+DB.settings.budget || ''}" placeholder="Sin presupuesto"></label>
+      <p>Se compara con lo que marcas como «lo tengo» cada mes (Inicio → Gasto del mes).</p>
+    </div>
+    ${shareCardHTML()}
   </div>
   <h2 class="sec">${ic('sparkles')} Apariencia</h2>
   <div class="setgrid">
@@ -1608,6 +1719,217 @@ function viewSettings() {
   <p class="muted" style="text-align:center;margin-top:30px">Mangateca ♡ · datos de obras y portadas cortesía de <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a> y de la edición española, de <a href="${LM_WEB}" target="_blank" rel="noopener">Listado Manga</a></p>`;
 }
 
+/* ========== FASE 4 · funciones nuevas ========== */
+
+/* ---------- calendario de novedades en España ---------- */
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+let CAL_MONTH = null; // 'AAAA-MM' que se está viendo
+function calendarEvents() {
+  const ev = [];
+  DB.series.forEach(s => {
+    if (s.colStatus === 'dropped') return;
+    const ups = s.lmUpcoming?.length ? s.lmUpcoming : (s.lmNext ? [s.lmNext] : []);
+    ups.forEach(u => ev.push({s, n: u.n, fecha: u.fecha || ''}));
+  });
+  return ev.sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999') || a.s.title.localeCompare(b.s.title, 'es'));
+}
+const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); };
+function calendarHTML() {
+  const ym = CAL_MONTH, [y, m] = ym.split('-').map(Number), ev = calendarEvents();
+  const inMonth = ev.filter(e => e.fecha.startsWith(ym)), undated = ev.filter(e => !e.fecha);
+  const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const byDay = {}; inMonth.forEach(e => { const d = +e.fecha.slice(8, 10); if (d) (byDay[d] = byDay[d] || []).push(e); });
+  const isToday = d => `${ym}-${String(d).padStart(2, '0')}` === today();
+  const cells = [...Array(first).fill('<span></span>'), ...Array.from({length: days}, (_, i) => {
+    const d = i + 1, e = byDay[d];
+    return `<span class="cday ${e ? 'has' : ''} ${isToday(d) ? 'today' : ''}" ${e ? `title="${esc(e.map(x => x.s.title + ' nº ' + x.n).join(', '))}"` : ''}>${d}${e ? `<i>${e.length}</i>` : ''}</span>`;
+  })].join('');
+  const item = e => `<div class="lrow" data-open="${e.s.id}">${coverHTML(e.s)}<div><b>${esc(e.s.title)} · nº ${+e.n || '?'}</b>
+    <small>${e.fecha ? esc(fmtDate(e.fecha)) : 'Sin fecha'}${e.s.publisher ? ' · ' + esc(e.s.publisher) : ''}${e.s.list === 'wishlist' ? ' · en deseos' : ''}${e.s.lmPrices?.length && volPrice(e.s, e.n - 1) ? '' : ''}</small></div></div>`;
+  return `<h2>${ic('calendar')} Novedades en España</h2>
+    <div class="calnav"><button class="iconbtn" data-action="calMonth" data-v="-1" aria-label="Mes anterior">${ic('arrow-left')}</button>
+      <b>${MESES_LARGOS[m - 1]} ${y}</b>
+      <button class="iconbtn" data-action="calMonth" data-v="1" aria-label="Mes siguiente" style="transform:scaleX(-1)">${ic('arrow-left')}</button></div>
+    <div class="cal" role="grid" aria-label="Calendario de ${MESES_LARGOS[m - 1]} ${y}">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<span class="cdow">${d}</span>`).join('')}${cells}</div>
+    <div class="list" style="margin-top:14px">${inMonth.length ? inMonth.map(item).join('') : `<p class="muted">No hay novedades de tus obras este mes.</p>`}</div>
+    ${undated.length ? `<h4 style="margin-top:20px">Anunciados, sin fecha</h4><div class="list">${undated.map(item).join('')}</div>` : ''}
+    ${ev.length ? '' : `<p class="hint" style="margin-top:14px">Vincula tus obras con Listado Manga («Datos de la obra → Vincular edición española») para ver aquí sus próximos tomos.</p>`}`;
+}
+function calendarDialog() {
+  const ev = calendarEvents().filter(e => e.fecha && e.fecha >= today().slice(0, 7));
+  CAL_MONTH = ev[0]?.fecha.slice(0, 7) || today().slice(0, 7); // empieza en el mes de la próxima novedad
+  const o = openModal(`<div id="calBody">${calendarHTML()}</div>`, 'wide');
+  return o;
+}
+
+/* ---------- gasto real por mes y presupuesto ---------- */
+// Cuenta los tomos marcados como «lo tengo» desde que existe esta función, al precio real de cada tomo.
+function spendByMonth(n = 6) {
+  const months = Array.from({length: n}, (_, i) => shiftMonth(today().slice(0, 7), i - n + 1));
+  const sum = Object.fromEntries(months.map(m => [m, 0])), count = Object.fromEntries(months.map(m => [m, 0]));
+  lib().forEach(s => (s.buyDates || []).forEach((d, i) => { const m = d && d.slice(0, 7); if (m in sum && s.vols[i]) { sum[m] += volPrice(s, i); count[m]++; } }));
+  return months.map(m => ({m, total: Math.round(sum[m] * 100) / 100, n: count[m]}));
+}
+function spendCardHTML() {
+  const months = spendByMonth(6), cur = months.at(-1), budget = +DB.settings.budget || 0;
+  const any = months.some(x => x.n);
+  const max = Math.max(budget, ...months.map(x => x.total), 1);
+  const over = budget && cur.total > budget;
+  return `<div class="card-box"><h3>${ic('cart')} Gasto del mes</h3>
+    <p class="spendnow"><b>${money(cur.total)}</b>${budget ? ` de ${money(budget)}` : ''} · ${cur.n} tomo${cur.n === 1 ? '' : 's'}</p>
+    ${budget ? `<div class="bar ${over ? 'over' : ''}" role="img" aria-label="${Math.round(cur.total / budget * 100)} % del presupuesto"><i style="width:${Math.min(100, cur.total / budget * 100)}%"></i></div>
+      <p class="hint" style="margin-top:6px">${over ? `Te has pasado ${money(cur.total - budget)} del presupuesto.` : `Te quedan ${money(budget - cur.total)} este mes.`}</p>`
+      : `<p class="hint"><a href="#" data-nav="settings">Pon un presupuesto mensual</a> para ver cuánto te queda.</p>`}
+    ${any ? `<div class="mbars" role="img" aria-label="Gasto de los últimos 6 meses">${months.map(x => `<div title="${esc(MESES_LARGOS[+x.m.slice(5) - 1])}: ${esc(money(x.total))}"><i style="height:${Math.round(x.total / max * 100)}%"></i><small>${MESES_CORTOS[+x.m.slice(5) - 1]}</small></div>`).join('')}</div>`
+      : `<p class="hint" style="margin-top:8px">Cada tomo que marques desde ahora como «lo tengo» cuenta en el gasto de su mes, con su precio real si está vinculado a Listado Manga.</p>`}
+  </div>`;
+}
+
+/* ---------- varias ediciones de una obra ---------- */
+// Misma obra = mismo título sin la edición entre paréntesis: «One Piece» y «One Piece (Edición Especial)».
+const workKey = s => normT(String(s.title).replace(/\s*\([^)]*\)\s*$/, ''));
+const siblings = s => DB.series.filter(x => x.id !== s.id && x.list === s.list && workKey(x) === workKey(s));
+const editionLabel = s => s.edition || shortFormat(s.lmFormat) || s.publisher || `Edición de ${total(s)} tomos`;
+function groupEditions(L) {
+  const groups = new Map();
+  L.forEach(s => { const k = workKey(s); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); });
+  return [...groups.values()];
+}
+function editionsCard(g) {
+  const s = g[0], o = g.reduce((a, x) => a + owned(x), 0), T = g.reduce((a, x) => a + total(x), 0);
+  return `<article class="card stack" data-action="editions" data-k="${esc(workKey(s))}" tabindex="0" role="button" aria-label="${esc(s.title)}: ${g.length} ediciones">
+    <div class="cv">${coverHTML(s)}<span class="pbadge">${g.length} ediciones</span></div>
+    <div class="cb"><h3 title="${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}">${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}</h3>
+      <div class="bar"><i style="width:${T ? Math.round(o / T * 100) : 0}%"></i></div><p class="meta">${o}/${T} tomos en ${g.length} ediciones</p></div></article>`;
+}
+function editionsRow(g) {
+  const s = g[0], o = g.reduce((a, x) => a + owned(x), 0), T = g.reduce((a, x) => a + total(x), 0);
+  return `<div class="lrow" data-action="editions" data-k="${esc(workKey(s))}" role="button" tabindex="0">${coverHTML(s)}
+    <div><b>${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}</b><small>${g.length} ediciones · ${g.map(x => esc(editionLabel(x))).join(', ')}</small></div>
+    <div class="lprog"><div class="bar"><i style="width:${T ? Math.round(o / T * 100) : 0}%"></i></div><small>${o}/${T} tomos</small></div></div>`;
+}
+function editionsDialog(k) {
+  const g = DB.series.filter(x => workKey(x) === k);
+  openModal(`<h2>${esc(g[0]?.title.replace(/\s*\([^)]*\)\s*$/, '') || 'Ediciones')}</h2><p class="muted">${g.length} ediciones en tu colección</p>
+    <div class="list" style="margin-top:12px">${g.map(s => `<div class="lrow" data-open="${s.id}">${coverHTML(s)}<div><b>${esc(editionLabel(s))}</b>
+      <small>${esc(s.title)}${s.publisher ? ' · ' + esc(s.publisher) : ''} · ${s.list === 'library' ? `${owned(s)}/${total(s)} tomos` : 'en deseos'}</small></div>
+      <div class="lprog"><div class="bar"><i style="width:${pct(s)}%"></i></div></div></div>`).join('')}</div>`, 'wide');
+}
+
+/* ---------- estantería de lomos ---------- */
+// Cada obra es un lomo: el grosor crece con los tomos que tienes y el color sale de la obra (siempre el mismo).
+const hueOf = s => { let h = 0; for (const ch of String(s.title)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+const spineColor = s => `hsl(${hueOf(s)} 62% 78%)`;
+function shelfHTML(L) {
+  return `<div class="shelfv">${L.map(s => {
+    const w = Math.max(26, Math.min(70, 18 + owned(s) * 2.2));
+    return `<button class="spine" data-open="${s.id}" style="--w:${w}px;--bgc:${spineColor(s)}" title="${esc(s.title)} · ${owned(s)}/${total(s)} tomos${s.publisher ? ' · ' + esc(s.publisher) : ''}" aria-label="${esc(s.title)}, ${owned(s)} de ${total(s)} tomos">
+      <span>${esc(s.title)}</span><i>${owned(s)}</i></button>`;
+  }).join('')}</div>`;
+}
+
+/* ---------- escáner de ISBN ---------- */
+let SCAN = null;
+function stopScan() {
+  if (!SCAN) return;
+  clearInterval(SCAN.timer);
+  SCAN.stream?.getTracks().forEach(t => t.stop());
+  SCAN = null;
+}
+// Título del libro a partir del ISBN (datos públicos de Google Books y, si no, de Open Library).
+async function isbnLookup(isbn) {
+  try {
+    const j = await (await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}`)).json();
+    const v = j.items?.[0]?.volumeInfo;
+    if (v?.title) return {title: [v.title, v.subtitle].filter(Boolean).join(' '), publisher: v.publisher || ''};
+  } catch {}
+  try {
+    const j = await (await fetch(`https://openlibrary.org/isbn/${isbn}.json`)).json();
+    if (j.title) return {title: j.title, publisher: (j.publishers || [])[0] || ''};
+  } catch {}
+  return null;
+}
+// «Frieren 3», «Frieren, Vol. 3», «Frieren nº 3» → {base: 'Frieren', n: 3}
+function parseVolTitle(t) {
+  // el prefijo («nº», «vol.», «tomo», «#») tiene que ir tras un espacio: así «Frieren 3» no pierde su «n»
+  const m = String(t).trim().match(/^(.*?)[\s,.:–-]*(?:(?<=[\s,.:–-])(?:n[ºo°.]|vol(?:umen|\.)?|tomo|#)\s*)?(\d{1,3})\s*$/i);
+  return m && m[1].trim() ? {base: m[1].trim(), n: +m[2]} : {base: String(t).trim(), n: 0};
+}
+const validISBN = code => /^97[89]\d{10}$/.test(code);
+function scanDialog() {
+  const canScan = 'BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia;
+  openModal(`<h2>${ic('camera')} Escanear ISBN</h2>
+    <p class="hint">${canScan ? 'Apunta la cámara al código de barras de la contracubierta.' : 'Este navegador no puede leer códigos de barras con la cámara. Escribe el ISBN (13 cifras, empieza por 978 o 979).'}</p>
+    ${canScan ? `<div class="scanbox"><video id="scanVideo" playsinline muted></video><i></i></div>` : ''}
+    <form id="isbnForm" class="row" style="margin-top:12px"><input id="isbnQ" inputmode="numeric" placeholder="ISBN: 978…" aria-label="ISBN" autocomplete="off"><button class="btn primary" type="submit">${ic('search')} Buscar</button></form>
+    <div id="scanRes" aria-live="polite"></div>`, 'narrow');
+  if (canScan) startScan();
+}
+async function startScan() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}});
+    const v = $('#scanVideo'); if (!v) { stream.getTracks().forEach(t => t.stop()); return; }
+    v.srcObject = stream; await v.play();
+    const det = new BarcodeDetector({formats: ['ean_13']});
+    SCAN = {stream, timer: setInterval(async () => {
+      if (!SCAN || !$('#scanVideo')) return stopScan();
+      try {
+        const codes = await det.detect(v);
+        const c = codes.map(x => x.rawValue).find(validISBN);
+        if (c) { stopScan(); $('#isbnQ').value = c; handleISBN(c); }
+      } catch {}
+    }, 350)};
+  } catch (e) {
+    const r = $('#scanRes'); if (r) r.innerHTML = `<p class="hint">No se pudo usar la cámara (${esc(e.name === 'NotAllowedError' ? 'permiso denegado' : e.message || 'error')}). Puedes escribir el ISBN.</p>`;
+  }
+}
+async function handleISBN(isbn) {
+  const box = $('#scanRes'); if (!box) return;
+  isbn = String(isbn).replace(/[^\d]/g, '');
+  if (!validISBN(isbn)) { box.innerHTML = `<p class="hint">El ISBN debe tener 13 cifras y empezar por 978 o 979.</p>`; return; }
+  box.innerHTML = loadingHTML('Buscando el ISBN…');
+  const info = await isbnLookup(isbn);
+  if (!$('#scanRes')) return;
+  if (!info) { box.innerHTML = `<p class="hint">No encuentro ese ISBN. Puedes buscar la obra por su título.</p><button class="btn" data-action="add">${ic('search')} Buscar por título</button>`; return; }
+  const {base, n} = parseVolTitle(info.title);
+  const nb = normT(base);
+  const match = DB.series.find(s => [workKey(s), normT(s.title), normT(s.altTitle)].some(k => k && (k === nb || (nb.length > 3 && (k.startsWith(nb) || nb.startsWith(k))))));
+  if (match && n && n <= total(match)) {
+    const v = match.vols[n - 1];
+    box.innerHTML = `<div class="lrow" style="margin-top:12px">${coverHTML(match)}<div><b>${esc(match.title)} · tomo ${n}</b><small>${VOL_STATE[v]}${info.publisher ? ' · ' + esc(info.publisher) : ''}</small></div></div>
+      <div class="actions">${v ? '' : `<button class="btn primary" data-action="scanOwn" data-id="${match.id}" data-i="${n - 1}">${ic('check')} Lo tengo</button>`}
+        <button class="btn" data-open="${match.id}">Abrir la ficha</button></div>`;
+  } else if (match) {
+    box.innerHTML = `<p style="margin-top:12px"><b>${esc(info.title)}</b> parece de <b>${esc(match.title)}</b>${n ? `, pero esa obra tiene ${total(match)} tomos` : ''}.</p>
+      <div class="actions"><button class="btn" data-open="${match.id}">Abrir la ficha</button></div>`;
+  } else {
+    box.innerHTML = `<p style="margin-top:12px"><b>${esc(info.title)}</b>${info.publisher ? ` · ${esc(info.publisher)}` : ''}</p><p class="hint">No está en tu colección.</p>
+      <div class="actions"><button class="btn primary" data-action="scanAdd" data-q="${esc(base)}">${ic('plus')} Añadir «${esc(base)}»</button></div>`;
+  }
+}
+
+/* ---------- compartir con un enlace de solo lectura (lo sirve tu Apps Script) ---------- */
+let SHARE = null; // {mode, token} tal como lo devuelve el servidor
+const shareURL = () => SHARE?.token && SHARE.mode !== 'off' ? `${SYNC.url}?ver=${encodeURIComponent(SHARE.token)}` : '';
+function shareCardHTML() {
+  const url = shareURL();
+  return `<div class="card-box"><h3>${ic('share')} Compartir</h3>
+    <p>Crea un enlace de solo lectura para enseñar tu colección o tu lista de deseos. Quien lo abra no puede cambiar nada ni ve tus notas.${syncOn() ? '' : ' Necesita la conexión con Google Drive.'}</p>
+    <label>Qué se ve con el enlace<select id="shareMode" ${syncOn() ? '' : 'disabled'}>${opts({wish:'Solo la lista de deseos', all:'Colección y lista de deseos'}, SHARE?.mode === 'all' ? 'all' : 'wish')}</select></label>
+    ${url ? `<input readonly value="${esc(url)}" aria-label="Enlace para compartir" onfocus="this.select()">
+      <div class="row"><button class="btn primary" data-action="shareCopy">${ic('clipboard')} Copiar enlace</button>${navigator.share ? `<button class="btn" data-action="shareNative">${ic('share')} Compartir</button>` : ''}
+        <button class="btn ghost" data-action="shareSet" data-v="rotate">Cambiar enlace</button><button class="btn ghost" data-action="shareSet" data-v="off">Desactivar</button></div>`
+      : `<div class="row"><button class="btn primary" data-action="shareSet" data-v="on" ${syncOn() ? '' : 'disabled'}>${ic('link')} Crear enlace</button></div>`}
+  </div>`;
+}
+async function shareSet(what) {
+  const mode = what === 'off' ? 'off' : ($('#shareMode')?.value || 'wish');
+  const j = await lmCall('shareSet', {mode, rotate: what === 'rotate'});
+  SHARE = {mode: j.mode, token: j.token};
+  if (UI.view === 'settings') render();
+  toast(what === 'off' ? 'Enlace desactivado: ya no se puede abrir' : what === 'rotate' ? 'Enlace nuevo creado: el anterior deja de funcionar' : 'Enlace creado');
+}
+
 /* ---------- DETALLE ---------- */
 function openDetail(id) {
   const s = byId(id); if (!s) return;
@@ -1639,6 +1961,7 @@ function detailHTML(s) {
       ${isLib && T ? `<div class="dprog"><div class="bar"><i style="width:${p}%"></i></div><span><b>${o}/${T}</b> · ${p} % · ${r} leídos</span></div>` : ''}
       ${!isLib ? `<p class="dnext">${T || '¿?'} tomos · coste estimado ${money(fullCost(s))}</p>` : ''}
       ${next}
+      ${siblings(s).length ? `<p class="dnext">${ic('library')} Otras ediciones: ${siblings(s).map(x => `<button class="linkbtn" data-open="${x.id}">${esc(editionLabel(x))}</button>`).join(', ')}</p>` : ''}
     </div>
   </div>
   ${isLib ? `
@@ -1741,6 +2064,13 @@ document.addEventListener('click', e => { document.querySelectorAll('details.men
 // Tras cambiar tomos: celebra si se completa, ajusta el estado y ofrece «Deshacer» con el estado anterior (snap).
 function afterVolChange(s, before, snap = null, msg = '') {
   const T = total(s), o = owned(s);
+  const bd = s.buyDates = (s.buyDates || []).slice(0, T);
+  s.vols.forEach((v, i) => {
+    const was = snap ? snap.vols[i] || 0 : v;
+    if (v && !was) bd[i] = today();
+    else if (!v) bd[i] = '';
+  });
+  for (let i = 0; i < T; i++) if (bd[i] == null) bd[i] = '';
   if (T && o === T && before < T) {
     if (s.pubStatus === 'finished') confetti(); // confeti solo al completar una obra terminada
     if (s.colStatus !== 'completed' && s.colStatus !== 'dropped') s.colStatus = 'completed';
@@ -1840,6 +2170,11 @@ function lmMainPrice(f) { // el precio más repetido (el último publicado si ha
   f.tomos.forEach(t => { if (!t.precio) return; c[t.precio] = (c[t.precio] || 0) + 1; if (!best || c[t.precio] >= c[best]) best = t.precio; });
   return best;
 }
+function lmUpcoming(f) {
+  const hoy = today();
+  return [...f.tomos.filter(t => t.fecha && t.fecha > hoy), ...f.noEditados]
+    .filter(t => t.n).map(t => ({n: t.n, fecha: t.fecha || ''})).slice(0, 12);
+}
 function lmNext(f) {
   const t = f.tomos.find(t => t.fecha && t.fecha > today()) || f.noEditados[0];
   return t ? {n: t.n, fecha: t.fecha || ''} : null;
@@ -1849,7 +2184,7 @@ function lmCleanTitle(title) { return String(title).replace(/\s*\((castellano|to
 function lmDraft(f, list, type) {
   return {list, title:lmCleanTitle(f.titulo), altTitle:f.tituloOriginal, type:TYPES[type] ? type : 'manga', authors:f.autores, publisher:f.editorial,
     edition:lmEdition(f.titulo), cover:f.tomos[0]?.portada || f.noEditados[0]?.portada || '', pubStatus:lmStatus(f), vols:Array(lmTotal(f)).fill(0),
-    price:lmMainPrice(f), synopsis:f.sinopsis, genres:[], lmId:f.id, lmFormat:f.formato, lmPrices:lmPrices(f), lmNext:lmNext(f), syncVolumes:true,
+    price:lmMainPrice(f), synopsis:f.sinopsis, genres:[], lmId:f.id, lmFormat:f.formato, lmPrices:lmPrices(f), lmNext:lmNext(f), lmUpcoming:lmUpcoming(f), syncVolumes:true,
     colStatus:'collecting', priority:2};
 }
 function applyLM(s, f) {
@@ -1864,6 +2199,7 @@ function applyLM(s, f) {
   if (JSON.stringify(prices) !== JSON.stringify(s.lmPrices || [])) { if (!ch.length && s.lmId) ch.push('precios por tomo'); s.lmPrices = prices; }
   const next = lmNext(f);
   if (JSON.stringify(next) !== JSON.stringify(s.lmNext || null)) { if (next) ch.push(`próximo: nº ${next.n}${next.fecha ? ' (' + fmtDate(next.fecha) + ')' : ''}`); s.lmNext = next; }
+  s.lmUpcoming = lmUpcoming(f);
   if (!s.cover && f.tomos[0]?.portada) { s.cover = f.tomos[0].portada; ch.push('portada'); }
   if (!s.authors && f.autores) s.authors = f.autores;
   if (!s.synopsis && f.sinopsis) s.synopsis = f.sinopsis;
@@ -1922,7 +2258,8 @@ function openAdd(list = 'library', q = '') {
       <input id="addQ" type="search" placeholder="Título de la obra. Ej: Frieren, Solo Leveling, Blacksad…" style="flex:3 1 220px" value="${esc(q)}" required autocomplete="off" aria-label="Título de la obra">
       <button class="btn primary" type="submit">${ic('search')} Buscar</button>
     </form>
-    <div id="addRes"><p class="hint" style="margin-top:10px">Busca a la vez la edición española (Listado Manga) y la original (AniList).</p></div>
+    <div id="addRes"><p class="hint" style="margin-top:10px">Busca a la vez la edición española (Listado Manga) y la original (AniList).</p>
+      <button class="btn sm" data-action="scan" style="margin-top:10px">${ic('camera')} Escanear el ISBN de un tomo</button></div>
     <p class="hint" style="margin-top:18px;text-align:center">¿No aparece? (manga europeo, ediciones especiales, artbooks…) <a href="#" data-action="manual">Añádela a mano ✍️</a></p>`, 'wide');
   setTimeout(() => $('#addQ')?.focus(), 50);
   if (q) doAddSearch();
@@ -1983,7 +2320,7 @@ async function enrichWithLM(d, m) {
   const f = (await lmCall('lmFicha', {id: r.id})).ficha;
   const es = lmDraft(f, d.list, d.type);
   Object.assign(d, {publisher: es.publisher, edition: es.edition, price: es.price, pubStatus: es.pubStatus, vols: es.vols,
-    lmId: es.lmId, lmFormat: es.lmFormat, lmPrices: es.lmPrices, lmNext: es.lmNext});
+    lmId: es.lmId, lmFormat: es.lmFormat, lmPrices: es.lmPrices, lmNext: es.lmNext, lmUpcoming: es.lmUpcoming});
   return true;
 }
 // Lo que falle al completar con la otra fuente no impide añadir la obra: se sigue con lo que hay.
@@ -2146,7 +2483,7 @@ async function importJson(file) {
 
 document.addEventListener('click', async e => {
   const nav = e.target.closest('[data-nav]');
-  if (nav) { closeAll(); return setView(nav.dataset.nav); }
+  if (nav) { e.preventDefault(); closeAll(); return setView(nav.dataset.nav); }
   const a = e.target.closest('[data-action]');
   if (!a) {
     const op = e.target.closest('[data-open]');
@@ -2214,7 +2551,15 @@ document.addEventListener('click', async e => {
       refreshLibrary(); break;
     }
     case 'libSort': UI.sort = a.dataset.v; UI.col = 'all'; UI.type = 'all'; UI.incomplete = false; UI.q = ''; saveUIPrefs(); setView('library'); break;
-    case 'upcomingAll': upcomingDialog(); break;
+    case 'upcomingAll': case 'calendar': calendarDialog(); break;
+    case 'calMonth': CAL_MONTH = shiftMonth(CAL_MONTH, +a.dataset.v); $('#calBody').innerHTML = calendarHTML(); break;
+    case 'editions': closeAll(); editionsDialog(a.dataset.k); break;
+    case 'scan': closeAll(); scanDialog(); break;
+    case 'scanAdd': openAdd('library', a.dataset.q); break;
+    case 'scanOwn': { const i = +a.dataset.i, before = owned(s), snap = snapshot(s); s.vols[i] = 1; afterVolChange(s, before, snap, `${ic('check')} Tomo ${i + 1} de «${s.title}» a la estantería`.replace(/<[^>]+>/g, '').trim()); handleISBN($('#isbnQ').value); break; }
+    case 'shareSet': try { a.disabled = true; await shareSet(a.dataset.v); } catch (err) { toast(err.message, 'err'); a.disabled = false; } break;
+    case 'shareCopy': try { await navigator.clipboard.writeText(shareURL()); toast('Enlace copiado'); } catch { toast('No se pudo copiar: selecciona el enlace y cópialo', 'err'); } break;
+    case 'shareNative': try { await navigator.share({title: 'Mi colección de manga', url: shareURL()}); } catch {} break;
     case 'readNext': { const i = s.vols.indexOf(1); if (i < 0) return; const before = owned(s), snap = snapshot(s); s.vols[i] = 2; afterVolChange(s, before, snap, `✅ Tomo ${i + 1} de «${s.title}» leído`); break; }
     case 'wtab': UI.wtab = a.dataset.v; saveUIPrefs(); render(); break;
     case 'shopList': shopDialog(); break;
@@ -2313,6 +2658,7 @@ function rangeDialog(s) {
 document.addEventListener('submit', e => {
   if (e.target.id === 'seriesForm') { e.preventDefault(); saveForm(e.target); }
   if (e.target.id === 'addForm') { e.preventDefault(); doAddSearch(); }
+  if (e.target.id === 'isbnForm') { e.preventDefault(); stopScan(); handleISBN($('#isbnQ').value); }
   if (e.target.id === 'lmForm') { e.preventDefault(); doLmSearch(); }
 });
 let notesTimer;
@@ -2328,7 +2674,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.filter) { UI[t.dataset.filter] = t.type === 'checkbox' ? t.checked : t.value; refreshLibrary(); }
   if (t.dataset.shop) { const T = shopTicks(); if (t.checked) T[t.dataset.shop] = 1; else delete T[t.dataset.shop]; try { localStorage.setItem(SHOP_KEY, JSON.stringify(T)); } catch {} }
   if (t.dataset.field === 'colStatus') { const s = byId(t.dataset.id); s.colStatus = t.value; touch(s); refreshUI(s.id); }
-  if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.value; if (t.dataset.setting === 'theme') DB.settings.themeChosen = true; else DB.settingsAt = Date.now(); save(); applyTheme(); }
+  if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.dataset.setting === 'budget' ? Math.max(0, +t.value || 0) : t.value; if (t.dataset.setting === 'theme') DB.settings.themeChosen = true; else DB.settingsAt = Date.now(); save(); applyTheme(); }
   if (t.name === 'list' && $('#seriesForm')) {
     $('#seriesForm').dataset.list = t.value;
     const sub = $('#seriesForm [type=submit]');
@@ -2341,6 +2687,7 @@ document.addEventListener('change', async e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.querySelector('.overlay')) closeModal();
   if (e.key === 'Enter' && e.target.matches('.card[data-open]')) { openDetail(e.target.dataset.open); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-action=editions]')) { e.preventDefault(); e.target.click(); }
 });
 
 /* ---------- inicio ---------- */

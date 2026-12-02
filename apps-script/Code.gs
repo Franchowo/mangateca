@@ -73,7 +73,10 @@ function copiaManual() {
 }
 
 /* ---------- API web ---------- */
-function doGet() {
+function doGet(e) {
+  // ?ver=<código> → página de solo lectura para compartir (ver «Compartir» más abajo).
+  // Ojo: no sirve ?c=, Google reserva ese parámetro y responde con un error 400.
+  if (e && e.parameter && e.parameter.ver) return compartida_(String(e.parameter.ver));
   return json_({ok: true, app: 'Mangateca', mensaje: '🌸 El servidor de Mangateca funciona. Pega esta URL en la app.'});
 }
 
@@ -85,6 +88,7 @@ function doPost(e) {
     if (!clave) throw new Error('Falta la configuración: ejecuta la función «configurar» en Apps Script.');
     if (req.token !== clave) throw new Error('Clave incorrecta.');
     if (/^lm/.test(req.action || '')) return json_(listadoManga_(req)); // no toca la hoja: sin bloqueo
+    if (req.action === 'shareGet' || req.action === 'shareSet') return json_(compartir_(req));
     lock = LockService.getScriptLock();
     lock.waitLock(30000);
     prepararHojas_();
@@ -443,4 +447,63 @@ function lmTomo_(celda) {
     portada: img && /^https?:\/\//.test(img[1]) ? img[1] : '',
     extra: lineas.slice(1).filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
   };
+}
+
+/* ---------- Compartir: página de solo lectura ---------- */
+// El enlace lleva un código propio, distinto de la CLAVE: quien lo tiene solo puede ver, nunca cambiar.
+// Modos: 'off' (desactivado), 'wish' (lista de deseos y tomos que faltan), 'all' (además, la colección).
+function compartir_(req) {
+  const props = PropertiesService.getScriptProperties();
+  if (req.action === 'shareSet') {
+    const mode = ['off', 'wish', 'all'].indexOf(req.mode) >= 0 ? req.mode : 'wish';
+    if (mode !== 'off' && (req.rotate || !props.getProperty('SHARE_TOKEN'))) {
+      props.setProperty('SHARE_TOKEN', Utilities.getUuid().replace(/-/g, '').slice(0, 20));
+    }
+    props.setProperty('SHARE_MODE', mode);
+  }
+  const mode = props.getProperty('SHARE_MODE') || 'off';
+  return {ok: true, mode: mode, token: mode === 'off' ? '' : (props.getProperty('SHARE_TOKEN') || '')};
+}
+
+function esc_(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+
+function compartida_(codigo) {
+  const props = PropertiesService.getScriptProperties();
+  const mode = props.getProperty('SHARE_MODE') || 'off', token = props.getProperty('SHARE_TOKEN') || '';
+  const salida = html => HtmlService.createHtmlOutput(html).setTitle('Mangateca · colección compartida')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  if (mode === 'off' || !token || codigo !== token) {
+    return salida('<p style="font-family:sans-serif;padding:24px">Este enlace no existe o ya no está activo.</p>');
+  }
+  const st = leerEstado_();
+  const ajustes = st.settings || {};
+  const nombre = ajustes.name ? esc_(ajustes.name) : '';
+  const portada = s => /^https?:\/\//.test(s.cover || '')
+    ? '<img src="' + esc_(s.cover) + '" alt="" loading="lazy">'
+    : '<span class="ph">' + esc_(String(s.title || '?').slice(0, 2).toUpperCase()) + '</span>';
+  const vols = s => (Array.isArray(s.vols) ? s.vols : []);
+  const tengo = s => vols(s).filter(v => v > 0).length;
+  const faltan = s => { const out = []; vols(s).forEach((v, i) => { if (!v) out.push(i + 1); }); return rangos_(out); };
+  const porTitulo = (a, b) => String(a.title).localeCompare(String(b.title), 'es');
+  const deseos = st.series.filter(s => s.list === 'wishlist').sort((a, b) => (b.priority || 0) - (a.priority || 0) || porTitulo(a, b));
+  const biblio = st.series.filter(s => s.list !== 'wishlist').sort(porTitulo);
+  const huecos = biblio.filter(s => s.colStatus !== 'dropped' && tengo(s) < vols(s).length);
+  const fila = (s, sub) => '<li>' + portada(s) + '<div><b>' + esc_(s.title) + '</b><small>' + sub + '</small></div></li>';
+  let cuerpo = '';
+  if (huecos.length) cuerpo += '<h2>Tomos que me faltan</h2><ul>' + huecos.map(s => fila(s, 'Faltan: ' + esc_(faltan(s)) + (s.publisher ? ' · ' + esc_(s.publisher) : ''))).join('') + '</ul>';
+  if (deseos.length) cuerpo += '<h2>Obras que quiero empezar</h2><ul>' + deseos.map(s => fila(s, '♥'.repeat(s.priority || 1) + (vols(s).length ? ' · ' + vols(s).length + ' tomos' : '') + (s.publisher ? ' · ' + esc_(s.publisher) : ''))).join('') + '</ul>';
+  if (mode === 'all' && biblio.length) cuerpo += '<h2>Mi colección (' + biblio.length + ' obras)</h2><ul class="grid">' + biblio.map(s => '<li>' + portada(s) + '<b>' + esc_(s.title) + '</b><small>' + tengo(s) + '/' + vols(s).length + ' tomos</small></li>').join('') + '</ul>';
+  if (!cuerpo) cuerpo = '<p>Todavía no hay nada que enseñar.</p>';
+  return salida('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><style>' +
+    'body{margin:0;font-family:system-ui,sans-serif;background:#fff4fa;color:#3a2a4d}main{max-width:820px;margin:0 auto;padding:20px 16px 40px}' +
+    'h1{font-size:22px;margin:0 0 4px}p.sub{margin:0 0 18px;color:#6f5c84}h2{font-size:18px;margin:26px 0 10px}' +
+    'ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}li{display:flex;gap:12px;align-items:center;background:#fff;border:2px solid #f3d9ea;border-radius:14px;padding:8px}' +
+    'li img,li .ph{width:44px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;flex:none;background:#ffe4f1;display:grid;place-items:center;font-weight:800;color:#6f5c84}' +
+    'li b{display:block}li small{color:#6f5c84;font-weight:600}' +
+    'ul.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}ul.grid li{flex-direction:column;align-items:stretch;text-align:left}ul.grid li img,ul.grid li .ph{width:100%}' +
+    'footer{margin-top:30px;font-size:13px;color:#6f5c84}</style></head><body><main>' +
+    '<h1>🌸 ' + (nombre ? 'La colección de ' + nombre : 'Colección de manga') + '</h1><p class="sub">Solo lectura · se actualiza sola</p>' +
+    cuerpo + '<footer>Hecho con Mangateca ♡</footer></main></body></html>');
 }

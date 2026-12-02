@@ -7,6 +7,12 @@ Es un solo `index.html`: no necesita servidor, base de datos ni cuenta.
 
 - **Búsqueda en AniList**: portada, autoría, géneros, sinopsis, estado de publicación y nº de tomos automáticos. El tipo (manga, manhwa, manhua, novela) se detecta según el país de origen.
 - **Edición española con [Listado Manga](https://www.listadomanga.es)** (requiere el guardado en Google Drive): busca la obra por su título en España o vincula una que ya tengas («🔖 Edición española» en su ficha). Trae editorial, formato, tomos publicados y anunciados en España, el precio real de cada tomo y la fecha del próximo. Con esos precios, «invertido» y «lo que falta» salen exactos.
+- **Calendario de novedades**: los próximos tomos de tus obras vinculadas a Listado Manga, con su fecha en España, en el inicio y en una vista de mes.
+- **Gasto real**: cada tomo que marcas como «lo tengo» cuenta en el gasto de su mes, con su precio real. Puedes ponerte un presupuesto mensual (⚙️ Ajustes).
+- **Escáner de ISBN**: en «＋ Añadir», escanea el código de barras de un tomo con la cámara (o escribe el ISBN) para marcarlo como tuyo o añadir la obra. El título se consulta en Google Books u Open Library; solo se envía el ISBN.
+- **Ediciones**: si tienes varias ediciones de una obra (normal, kanzenban, especial…), se agrupan en una sola tarjeta.
+- **Estantería de lomos**: una vista de la biblioteca que imita la balda real, ordenable por editorial o por color.
+- **Compartir** (requiere Google Drive): un enlace de solo lectura con tu lista de deseos y, si quieres, tu colección. Quien lo abre no ve tus notas ni puede cambiar nada; puedes cambiar o desactivar el enlace cuando quieras.
 - **Entradas manuales** para lo que no está en AniList (manga europeo, ediciones especiales, artbooks…), con portada por URL o subiendo una foto (se reduce de tamaño automáticamente).
 - **Checklist de tomos**: toca un tomo para pasarlo de ◻️ no lo tengo → 💗 lo tengo → ✅ leído. También puedes marcarlos todos, marcar un rango y añadir o quitar tomos.
 - **Por obra**: porcentaje completado, tomos que faltan (p. ej. «3, 5–8»), leídos, dinero invertido, valoración ★, notas, editorial y edición.
