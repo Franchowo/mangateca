@@ -71,9 +71,10 @@ Usa una hoja de cálculo de **tu** Drive con un pequeño script (Apps Script) qu
 | Archivo | Qué es |
 |---|---|
 | `index.html` | La app completa (HTML + CSS + JS) |
-| `manifest.webmanifest`, `icon.svg` | Para instalarla como app |
+| `manifest.webmanifest`, `icon.svg`, `favicon.svg`, `favicon.ico`, `icons/` | Para instalarla como app (iconos de Android, iOS y pestaña) |
 | `sw.js` | Service worker para que funcione sin conexión |
 | `apps-script/Code.gs` | Servidor para guardar en Google Sheets / Drive |
 | `tools/embed-gs.py` | Copia `Code.gs` dentro de `index.html` |
+| `tools/make-icons.py` | Genera los PNG y `favicon.ico` a partir de `icon.svg` y `favicon.svg` |
 
 Datos de obras y portadas: [AniList](https://anilist.co) (API GraphQL pública).

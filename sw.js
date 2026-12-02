@@ -1,6 +1,6 @@
 // Service worker: permite usar Mangateca sin conexión (red primero, caché de respaldo)
-const CACHE = 'mangateca-v2';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CACHE = 'mangateca-v3';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './favicon.svg', './favicon.ico', './icons/icon-192.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))));
