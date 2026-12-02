@@ -358,6 +358,14 @@ h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .shopit span{display:flex;flex-direction:column}
 .shopit small{color:var(--muted);font-weight:700}
 .shopit input:checked+span{text-decoration:line-through;opacity:.55}
+/* ---------- pantalla de bloqueo ---------- */
+#lock{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;background:radial-gradient(var(--line) 1.4px,transparent 1.5px) 0 0/22px 22px,var(--bg)}
+.lockbox{width:min(380px,100%);background:var(--card);border:2px solid var(--line);border-radius:28px;box-shadow:var(--shadow);padding:28px 24px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.lockbox .logo{margin:0 auto;width:64px;height:64px;font-size:2rem;border-radius:20px}
+.lockbox h1{margin:0;background:var(--grad-strong);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lockbox p{margin:0}
+.lockbox .btn{justify-content:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* ---------- fase 4 ---------- */
 .calnav{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
 .calnav b{font-size:var(--fs-3);text-transform:capitalize}
@@ -476,6 +484,7 @@ details.more[open]>summary{margin-bottom:14px}
     <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
     <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
     <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
     <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="m2 2 20 20"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2.01-1.53"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/></symbol>
@@ -516,7 +525,7 @@ details.more[open]>summary{margin-bottom:14px}
     <button data-nav="wishlist"><svg class="i" aria-hidden="true"><use href="#i-heart"/></svg><span>Deseos</span></button>
     <button data-nav="settings"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><span>Ajustes</span></button>
   </nav>
-  <div class="hbtns"><button class="iconbtn" id="syncBtn" data-action="syncNow" title="Sincronizar con Google Drive" aria-label="Google Drive" hidden><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg></button><button class="iconbtn" data-action="theme" id="themeBtn" title="Cambiar tema" aria-label="Cambiar tema"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
+  <div class="hbtns"><button class="iconbtn" id="syncBtn" data-action="syncNow" title="Sincronizar con Google Drive" aria-label="Google Drive" hidden><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg></button><button class="iconbtn" data-action="logout" title="Cerrar sesión en este dispositivo" aria-label="Cerrar sesión en este dispositivo"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></button><button class="iconbtn" data-action="theme" id="themeBtn" title="Cambiar tema" aria-label="Cambiar tema"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
 </header>
 <main id="main"></main>
 <button class="fab" data-action="add" aria-label="Añadir obra" title="Añadir obra"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
@@ -1157,12 +1166,17 @@ function save() { saveLocal(); scheduleSync(); }
 function tombstone(ids) { const t = Date.now(); ids.forEach(id => DB.deleted[id] = t); }
 
 /* ---------- sincronización con Google Sheets (Apps Script) ---------- */
+// URL del servidor (aplicación web de Apps Script). NO es un secreto: cualquiera que abra la página la ve.
+// La protección real es la clave: el servidor rechaza toda petición sin ella, y la clave solo se guarda
+// en cada dispositivo (nunca en el repositorio). Si montas tu propio servidor, cambia esta URL.
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxOQsiGNV3Dp9342c3ZgHl46Z_XjUSC0xwFRtaBi3cwKo4WYsrxavkyL1ei2Lcr9_z8iw/exec';
 const SYNC_KEY = 'mangateca:sync';
 let SYNC = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } })();
-SYNC.status = SYNC.url ? 'pending' : '';
+if (!SYNC.url) SYNC.url = WEB_APP_URL;
+SYNC.status = SYNC.token ? 'pending' : '';
 let syncTimer = null, syncBusy = false, syncQueued = false, syncDirty = false;
 const syncOn = () => !!(SYNC.url && SYNC.token);
-function saveSyncCfg() { localStorage.setItem(SYNC_KEY, JSON.stringify({url: SYNC.url, token: SYNC.token, last: SYNC.last})); }
+function saveSyncCfg() { try { localStorage.setItem(SYNC_KEY, JSON.stringify({url: SYNC.url, token: SYNC.token, last: SYNC.last})); } catch {} }
 function sharedSettings() { const {name, currency, titlePref, budget} = DB.settings; return {name, currency, titlePref, budget}; }
 function mergeState(a, b) {
   const deleted = Object.assign({}, a.deleted || {});
@@ -1223,7 +1237,8 @@ async function runSync(manual = false) {
     ok = true;
   } catch (e) {
     syncDirty = true;
-    setSyncStatus('error', e.message === 'Failed to fetch' ? 'No se pudo conectar con Google. Revisa la URL y tu conexión.' : e.message);
+    if (/Clave incorrecta/.test(e.message)) { SYNC.token = ''; saveSyncCfg(); showLock('La clave de este dispositivo ya no es válida (¿generaste una nueva?). Escribe la clave actual.'); }
+    setSyncStatus('error', e.message === 'Failed to fetch' ? 'No se pudo conectar con Google. Revisa tu conexión.' : e.message);
     if (manual) toast('⚠️ ' + SYNC.error, 'err');
   } finally {
     syncBusy = false;
@@ -1247,18 +1262,21 @@ function syncStatusHTML() {
   return `<p class="sstat ${SYNC.status}">${m[SYNC.status] || '☁️ Conectado'}${SYNC.last ? `<br><small>Última sincronización: ${new Date(SYNC.last).toLocaleString('es-ES')}</small>` : ''}</p>`;
 }
 function syncCardHTML() {
-  return `<div class="card-box" style="grid-column:1/-1"><h3>${ic('cloud')} Guardar en Google Drive</h3>
-    <p>Conecta la app a una hoja de Google Sheets de tu Drive. Cada cambio se guarda allí automáticamente, puedes usar la misma colección en el móvil y en el ordenador, y cada día se guarda una copia de seguridad en una carpeta de tu Drive.</p>
+  return `<div class="card-box" style="grid-column:1/-1"><h3>${ic('cloud')} Tu Google Drive</h3>
+    <p>Tu colección se guarda en una hoja de Google Sheets de tu Drive: cada cambio se sube solo, la misma colección está en el móvil y en el ordenador, y cada día se guarda una copia de seguridad en tu Drive.</p>
     <div id="syncStatus">${syncStatusHTML()}</div>
-    <div class="ffields">
-      <label>URL de la aplicación web<input id="syncUrl" value="${esc(SYNC.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
-      <label>Clave secreta<input id="syncToken" type="password" value="${esc(SYNC.token || '')}" placeholder="La que te dio «configurar»" autocomplete="off"></label>
-    </div>
     <div class="row">
-      <button class="btn primary" data-action="syncConnect">${ic('link')} ${syncOn() ? 'Guardar y sincronizar' : 'Conectar'}</button>
-      ${syncOn() ? `<button class="btn" data-action="syncNow">${ic('refresh')} Sincronizar ahora</button><button class="btn" data-action="syncBackup">${ic('save')} Copia en Drive ahora</button><button class="btn ghost" data-action="syncOff">Desconectar</button>` : ''}
-      <button class="btn ghost" data-action="syncHelp">${ic('help')} Cómo configurarlo (5 min)</button>
-    </div></div>`;
+      <button class="btn" data-action="syncNow">${ic('refresh')} Sincronizar ahora</button><button class="btn" data-action="syncBackup">${ic('save')} Copia en Drive ahora</button>
+      <button class="btn ghost" data-action="logout">${ic('lock')} Cerrar sesión en este dispositivo</button>
+    </div>
+    <details style="margin-top:6px"><summary>Usar otro servidor</summary>
+      <p class="hint" style="margin:10px 0">Solo si montas tu propia copia de Mangateca con otra hoja: pega la URL de tu aplicación web y su clave.</p>
+      <div class="ffields">
+        <label>URL de la aplicación web<input id="syncUrl" value="${esc(SYNC.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
+        <label>Clave<input id="syncToken" type="password" value="" placeholder="La que te dio «configurar»" autocomplete="off"></label>
+      </div>
+      <div class="row"><button class="btn" data-action="syncConnect">${ic('link')} Conectar</button><button class="btn ghost" data-action="syncHelp">${ic('help')} Cómo crear tu servidor (5 min)</button></div>
+    </details></div>`;
 }
 function syncHelp() {
   openModal(`<h2>☁️ Conectar con Google Drive</h2>
@@ -2637,7 +2655,11 @@ document.addEventListener('click', async e => {
       else { toast('⚠️ ' + SYNC.error, 'err'); render(); }
       break;
     }
-    case 'syncOff': if (await ask('La app dejará de guardar en Google Drive desde este navegador. Los datos de la hoja no se borran.', {ok:'Desconectar'})) { SYNC = {}; localStorage.removeItem(SYNC_KEY); setSyncStatus(''); render(); toast('🔌 Desconectado'); } break;
+    case 'logout': {
+      if (!(await ask('Se cerrará la sesión en este dispositivo y se borrará la copia de tu colección guardada en él. Tu colección sigue a salvo en tu Drive.', {ok:'Cerrar sesión', title:'¿Cerrar sesión aquí?'}))) return;
+      if (syncDirty || syncBusy) await runSync(); // lo que no se haya subido, se sube antes de borrar
+      logout(); break;
+    }
     case 'syncBackup': try { a.disabled = true; const r = await fetch(SYNC.url, {method:'POST', body:JSON.stringify({action:'backup', token:SYNC.token})}); const j = await r.json(); if (!j.ok) throw new Error(j.error); toast('🗂️ Copia guardada en la carpeta «Mangateca · copias de seguridad» de tu Drive'); } catch (err) { toast('⚠️ ' + (err.message || err), 'err'); } a.disabled = false; break;
     case 'wipe': if (await ask('Se borrarán TODAS tus obras de este navegador. No se puede deshacer.', {ok:'Borrar todo', danger:true})) { tombstone(DB.series.map(x => x.id)); DB.series = []; save(); render(); toast('Todo borrado (╥﹏╥)'); } break;
   }
@@ -2690,12 +2712,118 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-action=editions]')) { e.preventDefault(); e.target.click(); }
 });
 
+/* ---------- acceso: pantalla de bloqueo con la clave (una vez por dispositivo) ---------- */
+// La pantalla es comodidad visual: la seguridad real está en el servidor, que comprueba la clave en cada petición.
+// Tras 3 claves incorrectas hay esperas crecientes en este dispositivo (no en el servidor, para que nadie pueda
+// bloquearte a ti desde fuera): 1 min, 5 min, 30 min, 2 h y como máximo 24 h. Al acertar se reinicia.
+const AUTH = {fails: 'mangateca:authFails', until: 'mangateca:authLockUntil', level: 'mangateca:authLevel'};
+const AUTH_MAX_FAILS = 3, AUTH_STEPS = [60e3, 5 * 60e3, 30 * 60e3, 2 * 3600e3, 24 * 3600e3];
+const authNum = k => { try { return parseInt(localStorage.getItem(k), 10) || 0; } catch { return 0; } };
+const authSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, String(v)); } catch {} };
+function authLockUntil() {
+  const u = authNum(AUTH.until);
+  if (u && Date.now() >= u) { authSet(AUTH.until, null); return 0; }
+  return u;
+}
+function authFailed() {
+  const level = authNum(AUTH.level), fails = authNum(AUTH.fails) + 1;
+  if (level > 0 || fails >= AUTH_MAX_FAILS) {
+    authSet(AUTH.until, Date.now() + AUTH_STEPS[Math.min(level, AUTH_STEPS.length - 1)]);
+    authSet(AUTH.level, level + 1); authSet(AUTH.fails, 0);
+    return 0;
+  }
+  authSet(AUTH.fails, fails);
+  return AUTH_MAX_FAILS - fails; // intentos que quedan
+}
+function authOk() { [AUTH.fails, AUTH.until, AUTH.level].forEach(k => authSet(k, null)); }
+const waitText = ms => ms >= 3600e3 ? Math.ceil(ms / 3600e3) + ' h' : ms >= 60e3 ? Math.ceil(ms / 60e3) + ' min' : Math.ceil(ms / 1000) + ' s';
+// Comprueba la clave con el servidor sin tocar la colección (pregunta por el enlace de compartir).
+async function verifyKey(key) {
+  try {
+    const r = await fetch(SYNC.url, {method: 'POST', body: JSON.stringify({action: 'shareGet', token: key}), redirect: 'follow'});
+    const j = await r.json();
+    if (j.ok) return 'ok';
+    if (/Clave incorrecta/.test(j.error || '')) return 'denied';
+    if (/Acción desconocida/.test(j.error || '')) return 'ok'; // servidor antiguo: la clave ya se aceptó antes de esto
+    return 'error';
+  } catch { return 'network'; }
+}
+let lockTimer = null;
+function showLock(msg = '') {
+  if ($('#lock')) { if (msg) $('#lockMsg').textContent = msg; return; }
+  closeAll();
+  ['header.top', 'main', '.fab'].forEach(sel => { const el = $(sel); if (el) el.inert = true; });
+  document.body.insertAdjacentHTML('beforeend', `<div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <form id="lockForm" class="lockbox" autocomplete="on">
+      <span class="logo" aria-hidden="true">🌸</span>
+      <h1 id="lockTitle">Mangateca</h1>
+      <p>Escribe tu clave para entrar en este dispositivo. Solo se pide una vez.</p>
+      <input type="text" name="username" value="Mangateca" autocomplete="username" hidden>
+      <label class="sr" for="lockKey">Clave</label>
+      <input id="lockKey" type="password" autocomplete="current-password" placeholder="Tu clave" required>
+      <button class="btn primary" type="submit">${ic('lock')} Entrar</button>
+      <p id="lockMsg" class="hint" role="status" aria-live="polite">${esc(msg)}</p>
+      <p class="hint">¿No la tienes? Está en tu hoja de Google Sheets: menú <b>🌸 Mangateca → Ver mi clave</b>.</p>
+    </form></div>`);
+  document.body.classList.add('noscroll');
+  updateLockWait();
+  setTimeout(() => $('#lockKey')?.focus(), 50);
+}
+function updateLockWait() {
+  clearInterval(lockTimer);
+  const tick = () => {
+    const u = authLockUntil(), b = $('#lockForm [type=submit]');
+    if (!b) return clearInterval(lockTimer);
+    b.disabled = !!u;
+    if (u) $('#lockMsg').textContent = `Demasiados intentos. Vuelve a probar dentro de ${waitText(u - Date.now())}.`;
+    else { clearInterval(lockTimer); if (/Demasiados/.test($('#lockMsg').textContent)) $('#lockMsg').textContent = ''; }
+  };
+  tick(); if (authLockUntil()) lockTimer = setInterval(tick, 1000);
+}
+function hideLock() {
+  clearInterval(lockTimer);
+  $('#lock')?.remove();
+  document.body.classList.remove('noscroll');
+  ['header.top', 'main', '.fab'].forEach(sel => { const el = $(sel); if (el) el.inert = false; });
+}
+async function submitLock() {
+  if (authLockUntil()) return updateLockWait();
+  const key = $('#lockKey').value.trim(), b = $('#lockForm [type=submit]'), m = $('#lockMsg');
+  if (!key) return;
+  b.disabled = true; m.textContent = 'Comprobando…';
+  const r = await verifyKey(key);
+  b.disabled = false;
+  if (r === 'ok') {
+    authOk(); SYNC.token = key; saveSyncCfg(); hideLock();
+    m.textContent = '';
+    toast('☁️ ¡Hola de nuevo! Trayendo tu colección… ' + kao());
+    if (await runSync()) render();
+    return;
+  }
+  if (r === 'denied') {
+    const left = authFailed();
+    m.textContent = left ? `Clave incorrecta. Te quedan ${left} intento${left === 1 ? '' : 's'}.` : '';
+    $('#lockKey').select();
+    return updateLockWait();
+  }
+  m.textContent = r === 'network' ? 'Sin conexión con Google. Revisa tu internet y vuelve a probar.' : 'El servidor no responde bien. Prueba más tarde.';
+}
+// Cerrar sesión: se olvida la clave y se borra la copia local de este dispositivo (la colección sigue en Drive).
+function logout() {
+  try { localStorage.removeItem(LS_KEY); } catch {}
+  SYNC = {url: SYNC.url || WEB_APP_URL}; saveSyncCfg();
+  DB = defaults(); SHARE = null;
+  setSyncStatus(''); render();
+  showLock('Sesión cerrada en este dispositivo.');
+}
+document.addEventListener('submit', e => { if (e.target.id === 'lockForm') { e.preventDefault(); submitLock(); } });
+
 /* ---------- inicio ---------- */
 DB = load();
 applyTheme();
 render();
 setSyncStatus(SYNC.status);
-if (syncOn()) runSync();
+if (syncOn()) runSync(); else showLock();
 document.addEventListener('visibilitychange', () => {
   if (!syncOn()) return;
   if (document.visibilityState === 'visible' && Date.now() - (SYNC.last || 0) > 30000) runSync();

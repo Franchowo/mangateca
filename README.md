@@ -31,19 +31,20 @@ Es un solo `index.html`: no necesita servidor, base de datos ni cuenta.
 
 ## 🚀 Cómo usarla
 
-**Opción rápida:** haz doble clic en `index.html` y se abrirá en tu navegador.
+**App:** https://franchowo.github.io/mangateca/ (GitHub Pages, rama `main`). En el móvil, ábrela y usa «Añadir a pantalla de inicio» para instalarla como app.
 
-**Opción recomendada (para usarla también en el móvil): GitHub Pages**
-1. Crea un repositorio en GitHub (puede ser privado si tienes GitHub Pro; si no, público. Tus datos **no** se suben al repositorio, solo el código).
-2. Sube estos archivos.
-3. Ve a *Settings → Pages → Branch: `main` / root* y guarda.
-4. Abre `https://TU-USUARIO.github.io/NOMBRE-REPO/`. En el móvil, usa «Añadir a pantalla de inicio» para instalarla como app.
+La primera vez, cada dispositivo pide tu **clave** (la de la hoja: menú *🌸 Mangateca → Ver mi clave*) y la recuerda. A partir de ahí entra directamente y trae tu colección de Google Drive.
 
-También sirve cualquier hosting estático (Netlify, Cloudflare Pages, Vercel…).
+## 🔒 Acceso privado
 
-## 💾 Sobre tus datos
+El repositorio es público, pero tu colección no:
 
-Sin conexión a Drive, todo se guarda en el `localStorage` **del navegador y dispositivo** donde uses la app. Si borras los datos de navegación, se borra la colección. Por eso es muy recomendable conectarla a Google Drive.
+- Tus datos **no** están en el repositorio: viven en tu hoja de Google Sheets y en cada dispositivo donde entras.
+- La URL del servidor (`WEB_APP_URL` en `index.html`) **no es un secreto**: cualquiera que abra la página la ve. La protección real es la **clave**: el servidor de Apps Script rechaza cualquier petición sin ella, y la clave solo se guarda en tus dispositivos, nunca en el repositorio.
+- La pantalla de bloqueo es comodidad visual. Tras 3 claves incorrectas, ese dispositivo espera 1 min, 5 min, 30 min, 2 h y como máximo 24 h antes de volver a intentarlo. Es por dispositivo a propósito: un bloqueo en el servidor permitiría a cualquiera bloquearte a ti.
+- **🔒 Cerrar sesión** (cabecera o Ajustes) olvida la clave y borra la copia de tu colección en ese dispositivo; tu colección sigue en Drive.
+- **Si pierdes un dispositivo:** en la hoja, menú *🌸 Mangateca → Generar una clave nueva*. Los dispositivos con la clave antigua vuelven a la pantalla de bloqueo.
+- Si alguien abre la app sin tu clave, solo ve la pantalla de bloqueo.
 
 ## ☁️ Guardar en Google Drive (Google Sheets)
 
@@ -53,7 +54,7 @@ Usa una hoja de cálculo de **tu** Drive con un pequeño script (Apps Script) qu
 2. Ve a **Extensiones → Apps Script**, borra el código que aparece y pega el contenido de [`apps-script/Code.gs`](apps-script/Code.gs). También puedes copiarlo desde la app: ⚙️ Ajustes → Cómo configurarlo → *Copiar código del servidor*.
 3. Guarda, elige la función **`configurar`** en el desplegable y pulsa **▶ Ejecutar**. Autoriza los permisos: *Configuración avanzada → Ir a … (no seguro) → Permitir*. Sale ese aviso porque el script es tuyo y no está verificado por Google. En el registro de ejecución verás tu **clave**; también puedes verla en la hoja, en el menú *🌸 Mangateca → Ver mi clave*.
 4. Pulsa **Implementar → Nueva implementación → ⚙️ Aplicación web**, con *Ejecutar como*: **Yo** y *Quién tiene acceso*: **Cualquier usuario**. Copia la URL que termina en `/exec`.
-5. En la app, ve a ⚙️ Ajustes → *Guardar en Google Drive*, pega la URL y la clave y pulsa **Conectar**. Haz lo mismo en cada dispositivo.
+5. Pon esa URL en `WEB_APP_URL` dentro de `index.html` (o, sin tocar el código, en la app: ⚙️ Ajustes → *Tu Google Drive → Usar otro servidor*). Después, en cada dispositivo, escribe la clave en la pantalla de bloqueo.
 
 **Cómo funciona**
 - La app sigue guardando en el navegador (funciona sin conexión) y sube los cambios a la hoja unos segundos después de cada edición. Si no hay internet, los sube al volver la conexión.
