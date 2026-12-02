@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Mangateca ♡</title>
 <meta name="description" content="Tu colección de manga, manhwa, manhua, novelas ligeras y manga europeo.">
 <meta name="theme-color" content="#f9a8d4">
@@ -36,7 +36,8 @@
   --accent-ink:#ff8fbf; --success:#6fe0bd; --warning:#ffc24b; --danger-ink:#ffb3c6; --star:#ffc24b;
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+/* sin zoom en el móvil: el doble toque no amplía (el pellizco lo bloquean el viewport y, en iOS, el script de inicio) */
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
 /* red de seguridad: nada puede crear scroll horizontal en la página (clip no rompe la cabecera fija) */
 html,body{overflow-x:clip}
 body{margin:0;font-family:Nunito,system-ui,sans-serif;color:var(--text);
@@ -458,6 +459,8 @@ details.more[open]>summary{margin-bottom:14px}
   .stats.row1 .stat{flex-basis:128px;padding:10px 12px}
   .stats.row1 .stat b{font-size:1.4rem}
   .wtabs button{font-size:var(--fs-1)}
+  /* iOS amplía la página al escribir en un campo con letra de menos de 16 px: así no lo hace */
+  input,select,textarea{font-size:16px}
   /* en el móvil los textos largos de los botones se parten en vez de ensanchar la página */
   .btn{white-space:normal;text-align:center;max-width:100%}
   .top{gap:10px}
@@ -2853,6 +2856,8 @@ addEventListener('scroll', () => {
   $('.fab').classList.toggle('away', y > lastY + 4 && y > 120 && !atEnd);
   if (Math.abs(y - lastY) > 4 || atEnd) lastY = y;
 }, {passive: true});
+// iOS ignora «user-scalable=no» en el viewport: el pellizco para ampliar se bloquea aquí.
+['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), {passive: false}));
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
