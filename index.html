@@ -14,7 +14,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#fff4fa; --card:#ffffff; --card2:#fff9fd; --text:#4b3a5e; --muted:#9b88ad; --line:#f3d9ea;
+  /* --muted y --link cumplen contraste AA (≥ 4,5:1) sobre fondo, tarjetas y fondos rosa/violeta suaves */
+  --bg:#fff4fa; --card:#ffffff; --card2:#fff9fd; --text:#4b3a5e; --muted:#6f5c84; --link:#7b52d6; --line:#f3d9ea;
   --pink:#ff7eb6; --pink2:#ffb3d4; --pink-soft:#ffe4f1; --violet:#a47cf3; --violet2:#c9b2ff; --violet-soft:#efe7ff;
   --mint:#5fd3b0; --danger:#ff5c86;
   --grad:linear-gradient(135deg,#ff9cc9 0%,#c39bff 100%);
@@ -22,7 +23,7 @@
   --radius:22px;
 }
 [data-theme=dark]{
-  --bg:#1d1629; --card:#2c2240; --card2:#271d3a; --text:#f5eaff; --muted:#b5a3c9; --line:#43355e;
+  --bg:#1d1629; --card:#2c2240; --card2:#271d3a; --text:#f5eaff; --muted:#b5a3c9; --link:#c9b2ff; --line:#43355e;
   --pink-soft:#4a2a4f; --violet-soft:#3a2b5c; --pink2:#b9608f;
   --shadow:0 8px 24px rgba(0,0,0,.35);
 }
@@ -34,7 +35,7 @@ body{margin:0;font-family:Nunito,system-ui,sans-serif;color:var(--text);
 body.noscroll{overflow:hidden}
 h1,h2,h3,h4,.brand,.fab{font-family:Fredoka,Nunito,sans-serif}
 h1,h2,h3,h4{margin:0 0 .4em;line-height:1.2}
-a{color:var(--violet)}
+a{color:var(--link)}
 button{font:inherit;color:inherit}
 .muted{color:var(--muted);font-weight:600}
 small{font-size:.8rem}
@@ -61,7 +62,11 @@ main{max-width:1180px;margin:0 auto;padding:22px 18px}
 .btn:hover{transform:translateY(-2px)}
 .btn:active{transform:scale(.96)}
 .btn.primary{background:var(--grad);color:#fff;box-shadow:0 6px 16px rgba(255,126,182,.35)}
-.btn.danger{background:#ffe0e8;color:#d4335f}
+.btn.danger{background:#ffe0e8;color:#b3264d}
+.linkbtn{border:0;background:none;padding:.3em 0;font-weight:800;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.linkbtn.danger{color:#b3264d}
+[data-theme=dark] .linkbtn.danger{color:#ffb3c6}
+.dzone{margin:12px 0 0;text-align:right;font-size:.88rem}
 [data-theme=dark] .btn.danger{background:#5a2236;color:#ffb3c6}
 .btn.sm{padding:.45em .9em;font-size:.85rem}
 .btn.ghost{background:transparent;border:2px dashed var(--line)}
@@ -159,8 +164,10 @@ label{font-weight:700;font-size:.88rem;display:flex;flex-direction:column;gap:5p
 .hearts{color:var(--pink);letter-spacing:1px}
 
 /* ---------- FAB ---------- */
-.fab{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:26px;z-index:40;width:64px;height:64px;border-radius:22px;border:0;background:var(--grad);color:#fff;font-size:2.1rem;cursor:pointer;box-shadow:0 10px 26px rgba(255,126,182,.5);transition:transform .2s}
+.fab{position:fixed;right:max(22px,env(safe-area-inset-right));bottom:26px;z-index:40;width:64px;height:64px;border-radius:22px;border:0;background:var(--grad);color:#fff;font-size:2.1rem;cursor:pointer;box-shadow:0 10px 26px rgba(255,126,182,.5);transition:transform .25s,opacity .25s}
 .fab:hover{transform:scale(1.08) rotate(90deg)}
+/* al bajar por la página el botón + se aparta para no tapar contenido; vuelve al subir o al llegar al final */
+.fab.away{transform:translateY(140%);opacity:0;pointer-events:none}
 
 /* ---------- modal ---------- */
 .overlay{position:fixed;inset:0;z-index:100;background:rgba(60,40,80,.38);backdrop-filter:blur(5px);display:grid;place-items:center;padding:16px;animation:fade .2s}
@@ -248,7 +255,9 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
 /* toast + confetti */
 #toasts{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:92vw}
 .toast{background:var(--text);color:var(--bg);padding:.7em 1.2em;border-radius:999px;font-weight:800;box-shadow:var(--shadow);animation:pop .3s cubic-bezier(.2,1.4,.4,1);text-align:center}
-.toast.err{background:var(--danger);color:#fff}
+.toast.err{background:#b3264d;color:#fff}
+.toast.act{display:flex;align-items:center;gap:14px;padding:.45em .5em .45em 1.2em;pointer-events:auto}
+.toast .undo{border:0;border-radius:999px;padding:.4em .9em;font-weight:800;cursor:pointer;background:var(--bg);color:var(--text)}
 .confetti{position:fixed;top:-40px;z-index:300;pointer-events:none;font-size:1.6rem;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
 
@@ -834,7 +843,9 @@ function ranges(arr) {
   return out.join(', ');
 }
 
-function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, settings:{theme:'light', currency:'€', name:'', titlePref:'romaji'}}; }
+function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, settings:{theme:'auto', themeChosen:false, currency:'€', name:'', titlePref:'romaji'}}; }
+// «Completa» = tienes todos los tomos publicados (en una serie en curso, «al día»). Es la única definición de la app.
+const isComplete = s => total(s) > 0 && owned(s) === total(s);
 function normalize(s) {
   const base = {id:uid(), list:'library', title:'Sin título', altTitle:'', type:'manga', anilistId:null, cover:'', authors:'', publisher:'', edition:'',
     pubStatus:'unknown', colStatus:'collecting', vols:[], price:0, rating:0, notes:'', genres:[], synopsis:'', priority:2, link:'',
@@ -854,7 +865,11 @@ function load() {
     const d = JSON.parse(localStorage.getItem(LS_KEY));
     if (d && Array.isArray(d.series)) {
       d.settings = Object.assign(defaults().settings, d.settings || {});
+      // Hasta ahora «Claro» era el valor por defecto, no una elección: pasa a seguir al sistema.
+      if (!d.settings.themeChosen && d.settings.theme === 'light') d.settings.theme = 'auto';
       d.series = d.series.map(normalize);
+      // Una sola definición de «completa»: si tienes todos los tomos, la colección está completada.
+      d.series.forEach(s => { if (s.list === 'library' && isComplete(s) && s.colStatus === 'collecting') s.colStatus = 'completed'; });
       d.deleted = d.deleted && typeof d.deleted === 'object' ? d.deleted : {};
       d.settingsAt = +d.settingsAt || 0;
       return d;
@@ -897,9 +912,12 @@ function setSyncStatus(st, msg = '') {
   SYNC.status = st; SYNC.error = msg;
   const b = $('#syncBtn');
   if (b) {
-    b.hidden = !syncOn();
-    b.textContent = {ok:'☁️', pending:'⏳', syncing:'🔄', error:'⚠️', offline:'📴'}[st] || '☁️';
-    b.title = {ok:'Sincronizado con Google Drive', pending:'Cambios pendientes de subir', syncing:'Sincronizando…', error:'Error de sincronización: ' + msg, offline:'Sin conexión'}[st] || 'Google Drive';
+    // Siempre visible (también en el móvil): sin conexión a Drive muestra 🔌 y lleva a Ajustes.
+    b.hidden = false;
+    b.textContent = !syncOn() ? '🔌' : {ok:'☁️', pending:'⏳', syncing:'🔄', error:'⚠️', offline:'📴'}[st] || '☁️';
+    b.title = !syncOn() ? 'Sin conectar a Google Drive: tus datos solo están en este navegador. Toca para conectarlo.'
+      : {ok:'Sincronizado con Google Drive', pending:'Cambios pendientes de subir', syncing:'Sincronizando…', error:'Error de sincronización: ' + msg, offline:'Sin conexión'}[st] || 'Google Drive';
+    b.setAttribute('aria-label', b.title);
     b.classList.toggle('spinning', st === 'syncing');
   }
   const box = $('#syncStatus'); if (box) box.innerHTML = syncStatusHTML();
@@ -991,11 +1009,26 @@ function syncHelp() {
 function touch(s) { s.updatedAt = Date.now(); save(); }
 
 /* ---------- UI helpers ---------- */
-function toast(msg, cls = '') {
+function toast(msg, cls = '', {undo = null} = {}) {
   const t = document.createElement('div');
-  t.className = 'toast ' + cls; t.textContent = msg;
+  t.className = 'toast ' + cls + (undo ? ' act' : '');
+  const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
+  if (undo) {
+    document.querySelectorAll('#toasts .toast.act').forEach(x => x.remove()); // solo un «Deshacer» a la vez
+    const b = document.createElement('button');
+    b.className = 'undo'; b.textContent = 'Deshacer';
+    b.addEventListener('click', () => { t.remove(); undo(); });
+    t.appendChild(b);
+  }
   $('#toasts').appendChild(t);
-  setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, 2800);
+  setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, undo ? 5000 : 2800);
+}
+// Deshacer cambios de tomos: se guarda el estado anterior y se restaura al pulsar «Deshacer».
+const snapshot = s => ({id: s.id, vols: [...s.vols], colStatus: s.colStatus});
+function restore(snap) {
+  const s = byId(snap.id); if (!s) return;
+  s.vols = [...snap.vols]; s.colStatus = snap.colStatus;
+  touch(s); refreshUI(s.id); toast('↩️ Deshecho');
 }
 function confetti() {
   const em = ['🌸','💖','✨','⭐','🎀','💜','🍡'];
@@ -1055,11 +1088,17 @@ function ask(msg, {ok = 'Sí', cancel = 'Cancelar', alt = null, danger = false, 
 }
 
 /* ---------- render ---------- */
+// Tema: 'auto' sigue al sistema; 'light' y 'dark' los elige la persona.
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+const effectiveTheme = () => DB.settings.theme === 'auto' ? (darkMQ.matches ? 'dark' : 'light') : DB.settings.theme;
 function applyTheme() {
-  document.documentElement.dataset.theme = DB.settings.theme;
-  $('#themeBtn').textContent = DB.settings.theme === 'dark' ? '☀️' : '🌙';
-  document.querySelector('meta[name=theme-color]').content = DB.settings.theme === 'dark' ? '#1d1629' : '#f9a8d4';
+  const th = effectiveTheme();
+  document.documentElement.dataset.theme = th;
+  $('#themeBtn').textContent = th === 'dark' ? '☀️' : '🌙';
+  $('#themeBtn').title = th === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro';
+  document.querySelector('meta[name=theme-color]').content = th === 'dark' ? '#1d1629' : '#f9a8d4';
 }
+darkMQ.addEventListener?.('change', () => { if (DB.settings.theme === 'auto') applyTheme(); });
 function setView(v) { UI.view = v; render(); window.scrollTo({top:0, behavior:'smooth'}); }
 function render() {
   document.querySelectorAll('.tabs [data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === UI.view));
@@ -1090,9 +1129,9 @@ function viewHome() {
   const rd = L.reduce((a, s) => a + readC(s), 0);
   const tot = L.reduce((a, s) => a + total(s), 0);
   const spent = L.reduce((a, s) => a + spentOn(s), 0);
-  const done = L.filter(s => total(s) && owned(s) === total(s)).length;
+  const done = L.filter(isComplete).length;
   const name = DB.settings.name ? ', ' + esc(DB.settings.name) : '';
-  const almost = L.filter(s => pct(s) < 100 && total(s) && s.colStatus !== 'dropped').sort((a, b) => pct(b) - pct(a)).slice(0, 6);
+  const almost = L.filter(s => pct(s) >= 70 && !isComplete(s) && s.colStatus !== 'dropped').sort((a, b) => pct(b) - pct(a)).slice(0, 6);
   const unread = L.map(s => ({s, n: s.vols.filter(v => v === 1).length})).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 6);
   const types = Object.keys(TYPES).map(k => { const ss = L.filter(s => s.type === k); return {k, n:ss.length, o:ss.reduce((a, s) => a + owned(s), 0), t:ss.reduce((a, s) => a + total(s), 0)}; }).filter(x => x.n);
   const cols = Object.keys(COL).map(k => ({k, n: L.filter(s => s.colStatus === k).length})).filter(x => x.n);
@@ -1116,7 +1155,7 @@ function viewHome() {
   </div>
   <div class="dash">
     <div class="card-box"><h3>🌟 Casi completas</h3>
-      ${almost.length ? almost.map(s => mrow(s, `<div class="bar" style="margin:5px 0 3px"><i style="width:${pct(s)}%"></i></div>${pct(s)}% · faltan ${total(s) - owned(s)}`)).join('') : '<p class="muted">¡Todo completado o sin datos aún! ✨</p>'}
+      ${almost.length ? almost.map(s => mrow(s, `<div class="bar" style="margin:5px 0 3px"><i style="width:${pct(s)}%"></i></div>${pct(s)}% · faltan ${total(s) - owned(s)}`)).join('') : '<p class="muted">Ninguna colección pasa del 70 % sin estar completa. ✨</p>'}
     </div>
     <div class="card-box"><h3>📖 Pendientes de leer</h3>
       ${unread.length ? unread.map(x => mrow(x.s, `${x.n} tomo${x.n > 1 ? 's' : ''} sin leer · siguiente: #${x.s.vols.indexOf(1) + 1}`)).join('') : '<p class="muted">¡Lo tienes todo leído! (≧◡≦)</p>'}
@@ -1236,7 +1275,7 @@ function viewSettings() {
     ${syncCardHTML()}
     <div class="card-box"><h3>🎀 Personalización</h3>
       <label>Tu nombre (para el saludo)<input data-setting="name" value="${esc(DB.settings.name)}" placeholder="Ej: Sakura"></label>
-      <label>Tema<select data-setting="theme">${opts({light:'🌸 Claro rosita', dark:'🌙 Oscuro violeta'}, DB.settings.theme)}</select></label>
+      <label>Tema<select data-setting="theme">${opts({auto:'🌗 Como el sistema', light:'🌸 Claro rosita', dark:'🌙 Oscuro violeta'}, DB.settings.theme)}</select></label>
       <label>Moneda<select data-setting="currency">${opts({'€':'€ Euro', '$':'$ Dólar', '£':'£ Libra', 'MXN':'MXN Peso mexicano', 'ARS':'ARS Peso argentino', 'CLP':'CLP Peso chileno', 'COP':'COP Peso colombiano'}, DB.settings.currency)}</select></label>
       <label>Título preferido al importar de AniList<select data-setting="titlePref">${opts({romaji:'Romaji (Shingeki no Kyojin)', english:'Inglés (Attack on Titan)', native:'Nativo (進撃の巨人)'}, DB.settings.titlePref)}</select></label>
     </div>
@@ -1322,23 +1361,25 @@ function detailHTML(s) {
   <label class="block">📝 Notas<textarea data-field="notes" data-id="${s.id}" rows="3" placeholder="Edición, estado de los tomos, dónde lo compré, extras…">${esc(s.notes)}</textarea></label>
   ${s.synopsis ? `<details><summary>Sinopsis</summary><p>${esc(s.synopsis)}</p></details>` : ''}
   <div class="actions">
-    <button class="btn danger" data-action="delete" data-id="${s.id}">🗑️ Eliminar</button>
     ${s.anilistId ? `<button class="btn" data-action="refresh" data-id="${s.id}">🔄 AniList</button>` : ''}
     ${s.lmId ? `<button class="btn" data-action="lmRefresh" data-id="${s.id}">🔄 Listado Manga</button>`
       : `<button class="btn" data-action="lmLink" data-id="${s.id}" title="Trae editorial, formato, precios y tomos de la edición española">🔖 Edición española</button>`}
     ${isLib ? `<button class="btn" data-action="towish" data-id="${s.id}">💖 Mover a deseos</button>` : ''}
-    <button class="btn" data-action="edit" data-id="${s.id}">✏️ Editar</button>
+    <button class="btn ${isLib ? 'primary' : ''}" data-action="edit" data-id="${s.id}">✏️ Editar</button>
     ${isLib ? '' : `<button class="btn primary" data-action="tolib" data-id="${s.id}">🛍️ ¡Ya lo tengo!</button>`}
-  </div>`;
+  </div>
+  <p class="dzone"><button class="linkbtn danger" data-action="delete" data-id="${s.id}">Eliminar esta obra</button></p>`;
 }
-function afterVolChange(s, before) {
+// Tras cambiar tomos: celebra si se completa, ajusta el estado y ofrece «Deshacer» con el estado anterior (snap).
+function afterVolChange(s, before, snap = null, msg = '') {
   const T = total(s), o = owned(s);
   if (T && o === T && before < T) {
     confetti();
-    if (s.pubStatus === 'finished' && s.colStatus !== 'completed') { s.colStatus = 'completed'; toast('🏆 ¡Colección completada! ' + kao()); }
-    else toast('🎉 ¡Al día! Tienes todos los tomos publicados');
+    if (s.colStatus !== 'completed' && s.colStatus !== 'dropped') s.colStatus = 'completed';
+    msg = s.pubStatus === 'finished' ? '🏆 ¡Colección completada! ' + kao() : '🎉 ¡Al día! Tienes todos los tomos publicados';
   } else if (o < T && s.colStatus === 'completed') s.colStatus = 'collecting';
   touch(s); refreshUI(s.id);
+  if (msg) toast(msg, '', snap ? {undo: () => restore(snap)} : {});
 }
 
 /* ---------- AÑADIR / ANILIST ---------- */
@@ -1609,7 +1650,7 @@ async function saveForm(f) {
     const dup = d.anilistId ? DB.series.find(s => s.anilistId === d.anilistId) : DB.series.find(s => s.title.toLowerCase() === d.title.toLowerCase());
     if (dup && !(await ask(`"${dup.title}" ya está en tu ${dup.list === 'library' ? 'biblioteca' : 'lista de deseos'}. ¿Añadirla otra vez (p. ej. otra edición)?`, {ok:'Añadir igualmente', title:'¡Ya la tienes!'}))) return;
     const s = normalize(Object.assign({}, d, {id: uid(), addedAt: Date.now(), updatedAt: Date.now()}));
-    if (s.list === 'library' && total(s) && owned(s) === total(s) && s.pubStatus === 'finished') s.colStatus = 'completed';
+    if (s.list === 'library' && isComplete(s)) s.colStatus = 'completed';
     DB.series.push(s); save();
     toast(`${s.list === 'library' ? '📚' : '💖'} «${s.title}» añadida ${kao()}`);
     closeAll(); render(); openDetail(s.id);
@@ -1699,7 +1740,7 @@ document.addEventListener('click', async e => {
   if (a.tagName === 'A') e.preventDefault();
   switch (act) {
     case 'close': closeModal(); break;
-    case 'theme': DB.settings.theme = DB.settings.theme === 'dark' ? 'light' : 'dark'; save(); applyTheme(); if (UI.view === 'settings') render(); break;
+    case 'theme': DB.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; DB.settings.themeChosen = true; save(); applyTheme(); if (UI.view === 'settings') render(); break;
     case 'add': openAdd(a.dataset.list || (UI.view === 'wishlist' ? 'wishlist' : 'library')); break;
     case 'addtab': $('#addBody').innerHTML = addTabHTML(a.dataset.v); a.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === a)); ($('#alQ') || $('#lmQ'))?.focus(); break;
     case 'lmPick': {
@@ -1733,28 +1774,43 @@ document.addEventListener('click', async e => {
     case 'clearCover': setFormCover(''); $('#seriesForm').coverUrl.value = ''; break;
     case 'ftype': UI.type = a.dataset.v; render(); break;
     case 'layout': UI.layout = a.dataset.v; render(); break;
-    case 'vol': { const i = +a.dataset.i, before = owned(s); s.vols[i] = (s.vols[i] + 1) % 3; afterVolChange(s, before); break; }
+    case 'vol': {
+      const i = +a.dataset.i, before = owned(s), snap = snapshot(s);
+      s.vols[i] = (s.vols[i] + 1) % 3;
+      afterVolChange(s, before, snap, `Tomo ${i + 1}: ${['no lo tengo', 'lo tengo', 'leído'][s.vols[i]]}`); break;
+    }
     case 'bulk': {
-      const before = owned(s), m = a.dataset.mode;
+      const before = owned(s), m = a.dataset.mode, snap = snapshot(s);
+      const msgs = {owned:'💗 Todos marcados como «lo tengo»', read:'✅ Todos marcados como leídos', clear:'🧽 Tomos desmarcados', plus:'＋ Tomo añadido', minus:'－ Último tomo quitado'};
       if (m === 'owned') s.vols = s.vols.map(v => v || 1);
       else if (m === 'read') s.vols = s.vols.map(() => 2);
-      else if (m === 'clear') { if (!(await ask('Se desmarcarán todos los tomos de esta obra.', {ok:'Limpiar', danger:true}))) return; s.vols = s.vols.map(() => 0); }
+      else if (m === 'clear') s.vols = s.vols.map(() => 0);
       else if (m === 'plus') s.vols.push(0);
       else if (m === 'minus') s.vols.pop();
       else if (m === 'range') return rangeDialog(s);
-      afterVolChange(s, before); break;
+      afterVolChange(s, before, snap, msgs[m]); break;
     }
     case 'rate': s.rating = s.rating === +a.dataset.v ? 0 : +a.dataset.v; touch(s); refreshUI(id); break;
     case 'prio': s.priority = +a.dataset.v; touch(s); refreshUI(id); break;
     case 'edit': openForm(s, false); break;
-    case 'delete': if (await ask(`Se eliminará «${s.title}» y todos sus datos.`, {ok:'Eliminar', danger:true})) { tombstone([id]); DB.series = DB.series.filter(x => x.id !== id); save(); closeAll(); render(); toast('🗑️ Eliminada'); } break;
+    case 'delete': {
+      // Sin confirmación: se borra al momento y se puede deshacer durante 5 s.
+      const copy = JSON.parse(JSON.stringify(s));
+      tombstone([id]); DB.series = DB.series.filter(x => x.id !== id); save(); closeAll(); render();
+      toast(`🗑️ «${copy.title}» eliminada`, '', {undo: () => {
+        delete DB.deleted[id];
+        DB.series.push(normalize(Object.assign(copy, {updatedAt: Date.now() + 1}))); // más reciente que el borrado, también en Drive
+        save(); render(); openDetail(id); toast('↩️ Recuperada');
+      }});
+      break;
+    }
     case 'towish': s.list = 'wishlist'; touch(s); closeAll(); render(); toast('💖 Movida a deseos'); break;
     case 'tolib': {
       const r = total(s) ? await ask('¿Has comprado todos los tomos o solo empiezas la colección?', {ok:'Tengo todos', alt:'Solo algunos', cancel:'Cancelar', title:'🛍️ ¡Yay, nueva colección!'}) : 'alt';
       if (!r) return;
       s.list = 'library'; s.colStatus = 'collecting';
       if (r === 'ok') s.vols = s.vols.map(v => v || 1);
-      if (total(s) && owned(s) === total(s)) { confetti(); if (s.pubStatus === 'finished') s.colStatus = 'completed'; }
+      if (isComplete(s)) { confetti(); s.colStatus = 'completed'; }
       touch(s); closeAll(); render(); openDetail(s.id); toast('📚 ¡A la estantería! ' + kao()); break;
     }
     case 'refresh': try { a.disabled = true; a.innerHTML = '<span class="spin">🌸</span>'; const [m] = await anilistByIds([s.anilistId]); if (!m) throw new Error('No encontrada en AniList'); const ch = applyMedia(s, m); save(); refreshUI(id); toast(ch.length ? '🔄 Actualizado: ' + ch.join(', ') : '✨ Ya estaba al día'); } catch (err) { toast(err.message, 'err'); refreshUI(id); } break;
@@ -1764,14 +1820,14 @@ document.addEventListener('click', async e => {
       catch (err) { toast(err.message, 'err'); }
       render(); break;
     }
-    case 'buyNext': { const i = s.vols.indexOf(0); if (i < 0) return; const before = owned(s); s.vols[i] = 1; toast(`💗 Tomo ${i + 1} de «${s.title}» a la estantería`); afterVolChange(s, before); break; }
+    case 'buyNext': { const i = s.vols.indexOf(0); if (i < 0) return; const before = owned(s), snap = snapshot(s); s.vols[i] = 1; afterVolChange(s, before, snap, `💗 Tomo ${i + 1} de «${s.title}» a la estantería`); break; }
     case 'random': randomPick(); break;
-    case 'markRead': s.vols[+a.dataset.i] = 2; touch(s); closeAll(); render(); toast('✅ ¡Bien leído! ' + kao()); break;
+    case 'markRead': { const snap = snapshot(s); s.vols[+a.dataset.i] = 2; touch(s); closeAll(); render(); toast('✅ ¡Bien leído! ' + kao(), '', {undo: () => restore(snap)}); break; }
     case 'copyList': { const txt = shoppingText(); try { await navigator.clipboard.writeText(txt); toast('📋 Lista copiada al portapapeles'); } catch { download('lista-compra.txt', txt, 'text/plain'); } break; }
     case 'exportJson': download(`mangateca-backup-${today()}.json`, JSON.stringify(DB, null, 1), 'application/json'); toast('📤 Copia exportada'); break;
     case 'exportCsv': exportCsv(); break;
     case 'import': $('#importFile').click(); break;
-    case 'syncNow': if (syncOn()) runSync(true); break;
+    case 'syncNow': if (syncOn()) runSync(true); else { closeAll(); setView('settings'); } break;
     case 'syncHelp': syncHelp(); break;
     case 'copyGs': { const code = $('#gsCode').textContent.trim(); try { await navigator.clipboard.writeText(code); toast('📋 Código copiado. ¡Pégalo en Apps Script!'); } catch { download('Code.gs', code, 'text/plain'); toast('Código descargado como Code.gs'); } break; }
     case 'syncConnect': {
@@ -1798,9 +1854,9 @@ function rangeDialog(s) {
     <div class="actions"><button type="button" class="btn" data-action="close">Cancelar</button><button class="btn primary">Aplicar</button></div></form>`, 'narrow');
   o.querySelector('form').addEventListener('submit', e => {
     e.preventDefault(); e.stopPropagation();
-    const f = e.target, a = Math.max(1, +f.from.value), b = Math.min(total(s), +f.to.value), st = +f.state.value, before = owned(s);
+    const f = e.target, a = Math.max(1, +f.from.value), b = Math.min(total(s), +f.to.value), st = +f.state.value, before = owned(s), snap = snapshot(s);
     for (let i = Math.min(a, b) - 1; i < Math.max(a, b); i++) s.vols[i] = st;
-    closeModal(); afterVolChange(s, before);
+    closeModal(); afterVolChange(s, before, snap, `🎯 Tomos ${Math.min(a, b)}–${Math.max(a, b)}: ${['no lo tengo', 'lo tengo', 'leído'][st]}`);
   });
 }
 
@@ -1821,7 +1877,7 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.filter) { UI[t.dataset.filter] = t.type === 'checkbox' ? t.checked : t.value; $('#libResults').innerHTML = libResults(); }
   if (t.dataset.field === 'colStatus') { const s = byId(t.dataset.id); s.colStatus = t.value; touch(s); refreshUI(s.id); }
-  if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.value; if (t.dataset.setting !== 'theme') DB.settingsAt = Date.now(); save(); applyTheme(); }
+  if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.value; if (t.dataset.setting === 'theme') DB.settings.themeChosen = true; else DB.settingsAt = Date.now(); save(); applyTheme(); }
   if (t.name === 'list' && $('#seriesForm')) $('#seriesForm').dataset.list = t.value;
   if (t.name === 'type' && $('#seriesForm') && !FORM_DRAFT.cover) $('#cprev').innerHTML = coverHTML({title: $('#seriesForm').title.value, type: t.value});
   if (t.id === 'coverFile' && t.files[0]) { try { setFormCover(await resizeImage(t.files[0])); $('#seriesForm').coverUrl.value = ''; } catch { toast('No se pudo leer la imagen', 'err'); } }
@@ -1846,6 +1902,15 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => syncOn() && runSync());
 window.addEventListener('offline', () => syncOn() && setSyncStatus('offline'));
 setInterval(() => { if (syncOn() && document.visibilityState === 'visible' && !syncBusy) runSync(); }, 5 * 60 * 1000);
+// Aviso al cerrar o recargar si quedan cambios sin subir a Drive (el navegador muestra su propio diálogo).
+window.addEventListener('beforeunload', e => { if (syncOn() && (syncDirty || syncBusy)) { e.preventDefault(); e.returnValue = ''; } });
+// El botón + se aparta al bajar (para no tapar botones de las listas) y vuelve al subir o al llegar al final.
+let lastY = scrollY;
+addEventListener('scroll', () => {
+  const y = scrollY, atEnd = innerHeight + y >= document.documentElement.scrollHeight - 40;
+  $('.fab').classList.toggle('away', y > lastY + 4 && y > 120 && !atEnd);
+  if (Math.abs(y - lastY) > 4 || atEnd) lastY = y;
+}, {passive: true});
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
