@@ -17,6 +17,7 @@ Es un solo `index.html`: no necesita servidor, base de datos ni cuenta.
 - **Inicio con estadísticas**: obras casi completas, pendientes de leer, progreso por tipo, editoriales favoritas, últimas añadidas y **🎲 «¿Qué leo hoy?»**.
 - **Biblioteca** con buscador, filtros (tipo, estado, solo incompletas), 8 formas de ordenar y vista en portadas o en lista.
 - **Sincronizar con AniList**: actualiza los tomos y el estado de las series en curso, una a una o todas a la vez. Para ediciones con un nº de tomos distinto (kanzenban, 2 en 1…) puedes desactivar la sincronización de tomos.
+- **☁️ Guardado en Google Drive** (opcional): cada cambio se guarda en una hoja de Google Sheets de tu Drive, la misma colección se sincroniza entre móvil y ordenador, y cada día se guarda una copia JSON en una carpeta de Drive.
 - **Copias de seguridad**: exportar/importar en JSON (fusionando o reemplazando) y exportar a CSV para Excel.
 - Tema claro rosita / oscuro violeta, moneda configurable y diseño adaptado al móvil.
 - **Se puede instalar como app (PWA)** y funciona sin conexión (salvo la búsqueda en AniList).
@@ -35,11 +36,26 @@ También sirve cualquier hosting estático (Netlify, Cloudflare Pages, Vercel…
 
 ## 💾 Sobre tus datos
 
-Todo se guarda en el `localStorage` **del navegador y dispositivo** donde uses la app. Por eso:
-- Exporta una copia JSON de vez en cuando (⚙️ Ajustes → Exportar JSON).
-- Para pasar tu colección a otro dispositivo: exporta en uno e importa en el otro.
-- Si borras los datos de navegación de ese sitio, se borra la colección.
-- Las portadas subidas como imagen ocupan espacio; si tienes muchísimas, usa URLs.
+Sin conexión a Drive, todo se guarda en el `localStorage` **del navegador y dispositivo** donde uses la app. Si borras los datos de navegación, se borra la colección. Por eso es muy recomendable conectarla a Google Drive.
+
+## ☁️ Guardar en Google Drive (Google Sheets)
+
+Usa una hoja de cálculo de **tu** Drive con un pequeño script (Apps Script) que hace de servidor privado. No necesitas Google Cloud ni pagar nada.
+
+1. Crea una hoja nueva en [sheets.new](https://sheets.new) (por ejemplo, «Mangateca»).
+2. Ve a **Extensiones → Apps Script**, borra el código que aparece y pega el contenido de [`apps-script/Code.gs`](apps-script/Code.gs). También puedes copiarlo desde la app: ⚙️ Ajustes → Cómo configurarlo → *Copiar código del servidor*.
+3. Guarda, elige la función **`configurar`** en el desplegable y pulsa **▶ Ejecutar**. Autoriza los permisos: *Configuración avanzada → Ir a … (no seguro) → Permitir*. Sale ese aviso porque el script es tuyo y no está verificado por Google. En el registro de ejecución verás tu **clave**; también puedes verla en la hoja, en el menú *🌸 Mangateca → Ver mi clave*.
+4. Pulsa **Implementar → Nueva implementación → ⚙️ Aplicación web**, con *Ejecutar como*: **Yo** y *Quién tiene acceso*: **Cualquier usuario**. Copia la URL que termina en `/exec`.
+5. En la app, ve a ⚙️ Ajustes → *Guardar en Google Drive*, pega la URL y la clave y pulsa **Conectar**. Haz lo mismo en cada dispositivo.
+
+**Cómo funciona**
+- La app sigue guardando en el navegador (funciona sin conexión) y sube los cambios a la hoja unos segundos después de cada edición. Si no hay internet, los sube al volver la conexión.
+- Al abrirla, al volver a la pestaña y cada 5 minutos trae los cambios hechos en otros dispositivos. Si una misma obra se edita en dos sitios, gana la última modificación. Las obras borradas se borran en todos.
+- La hoja tiene una pestaña **Obras** con columnas legibles (tengo, faltan, %, estado…), útil para consultarla desde Drive. Para editar, usa la app: los cambios hechos a mano en la hoja se ignoran y se sobrescriben.
+- Las portadas que subes como imagen se guardan en la pestaña **Portadas**.
+- **Copia de seguridad diaria** automática en la carpeta de Drive «Mangateca · copias de seguridad» (se guardan las 30 últimas). Esos archivos se pueden importar en la app con *Importar JSON*.
+- Seguridad: la URL solo responde a quien tenga la clave. La clave se guarda en tu navegador y no se incluye en las copias exportadas. Si crees que alguien la conoce: menú *🌸 Mangateca → Generar una clave nueva*.
+- Si actualizas `Code.gs`: *Implementar → Gestionar implementaciones → ✏️ → Nueva versión*. Así la URL no cambia. Después ejecuta `python3 tools/embed-gs.py` para actualizar la copia incrustada en `index.html`.
 
 ## 🧱 Archivos
 
@@ -48,5 +64,7 @@ Todo se guarda en el `localStorage` **del navegador y dispositivo** donde uses l
 | `index.html` | La app completa (HTML + CSS + JS) |
 | `manifest.webmanifest`, `icon.svg` | Para instalarla como app |
 | `sw.js` | Service worker para que funcione sin conexión |
+| `apps-script/Code.gs` | Servidor para guardar en Google Sheets / Drive |
+| `tools/embed-gs.py` | Copia `Code.gs` dentro de `index.html` |
 
 Datos de obras y portadas: [AniList](https://anilist.co) (API GraphQL pública).

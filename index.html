@@ -50,6 +50,7 @@ small{font-size:.8rem}
 .tabs button{border:0;background:transparent;padding:.55em 1em;border-radius:999px;font-weight:800;cursor:pointer;display:flex;gap:6px;align-items:center;color:var(--muted);transition:.2s}
 .tabs button:hover{background:var(--pink-soft);color:var(--text)}
 .tabs button.on{background:var(--grad);color:#fff;box-shadow:var(--shadow)}
+.hbtns{display:flex;gap:8px}
 .iconbtn{border:0;background:var(--card);width:42px;height:42px;border-radius:14px;cursor:pointer;box-shadow:var(--shadow);font-size:1.1rem}
 
 main{max-width:1180px;margin:0 auto;padding:22px 18px}
@@ -251,6 +252,14 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
 .confetti{position:fixed;top:-40px;z-index:300;pointer-events:none;font-size:1.6rem;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
 
+.iconbtn.spinning{animation:spin 1.2s linear infinite}
+.sstat{margin:0;padding:10px 14px;border-radius:14px;background:var(--violet-soft);font-weight:700;font-size:.9rem}
+.sstat.ok{background:color-mix(in srgb,var(--mint) 22%,var(--card))}
+.sstat.error{background:#ffe0e8;color:#b3264d}
+[data-theme=dark] .sstat.error{background:#5a2236;color:#ffc2d1}
+.steps{padding-left:1.3em;line-height:1.6}
+.steps li{margin-bottom:10px}
+.steps code,.kbd{background:var(--violet-soft);padding:.1em .45em;border-radius:7px;font-weight:800;font-size:.88em}
 /* settings */
 .setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .setgrid .card-box{display:flex;flex-direction:column;gap:12px}
@@ -263,7 +272,7 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
   .tabs{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));margin:0;justify-content:space-around;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:6px;box-shadow:0 10px 30px rgba(120,60,140,.25);z-index:50}
   .tabs button{flex-direction:column;gap:0;padding:.35em .5em;font-size:1.15rem;flex:1}
   .tabs button span{font-size:.68rem}
-  .iconbtn{margin-left:auto}
+  .hbtns{margin-left:auto}
   .fab{bottom:calc(92px + env(safe-area-inset-bottom));width:56px;height:56px;font-size:1.8rem;border-radius:18px}
   #toasts{bottom:170px}
   main{padding:16px 12px}
@@ -295,12 +304,289 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
     <button data-nav="wishlist">💖<span>Deseos</span></button>
     <button data-nav="settings">⚙️<span>Ajustes</span></button>
   </nav>
-  <button class="iconbtn" data-action="theme" id="themeBtn" title="Cambiar tema">🌙</button>
+  <div class="hbtns"><button class="iconbtn" id="syncBtn" data-action="syncNow" title="Sincronizar con Google Drive" hidden>☁️</button><button class="iconbtn" data-action="theme" id="themeBtn" title="Cambiar tema">🌙</button></div>
 </header>
 <main id="main"></main>
 <button class="fab" data-action="add" aria-label="Añadir obra" title="Añadir obra">＋</button>
 <div id="toasts" aria-live="polite"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
+<!-- Copia de apps-script/Code.gs (para el botón «Copiar código del servidor»). Si cambias Code.gs, ejecuta tools/embed-gs.py -->
+<script type="text/plain" id="gsCode">
+/**
+ * 🌸 Mangateca ♡ — almacenamiento en Google Sheets (Apps Script)
+ *
+ * Cómo instalarlo (resumen; guía completa en el README o en la app → ⚙️ Ajustes):
+ *  1. Crea una hoja de cálculo nueva en Google Sheets.
+ *  2. Extensiones → Apps Script → borra lo que haya y pega este archivo entero.
+ *  3. Guarda, elige la función «configurar» y pulsa ▶ Ejecutar (autoriza los permisos).
+ *     En el registro de ejecución verás tu CLAVE.
+ *  4. Implementar → Nueva implementación → Aplicación web
+ *     · Ejecutar como: Yo   · Quién tiene acceso: Cualquier usuario
+ *     Copia la URL que termina en /exec.
+ *  5. En la app: ⚙️ Ajustes → Guardar en Google Drive → pega URL y clave → Conectar.
+ *
+ * Hojas que crea:
+ *  · Obras     → una fila por obra (columnas legibles + datos internos). Edita en la app, no aquí.
+ *  · Portadas  → imágenes subidas desde la app (troceadas).
+ *  · Borradas  → registro de obras eliminadas (para sincronizar varios dispositivos).
+ *  · Ajustes   → ajustes compartidos y fecha de la última sincronización.
+ * Además guarda una copia JSON diaria en la carpeta de Drive «Mangateca · copias de seguridad»
+ * (conserva las últimas 30).
+ */
+
+const HOJA_OBRAS = 'Obras', HOJA_PORTADAS = 'Portadas', HOJA_BORRADAS = 'Borradas', HOJA_AJUSTES = 'Ajustes';
+const TROZO = 45000;                       // las celdas admiten 50.000 caracteres
+const COPIAS_MAX = 30;
+const COPIA_CADA_MS = 20 * 3600 * 1000;    // ~1 copia al día
+const CARPETA_COPIAS = 'Mangateca · copias de seguridad';
+
+const TIPOS = {manga: 'Manga', manhwa: 'Manhwa', manhua: 'Manhua', novela: 'Novela ligera', europeo: 'Manga europeo', otro: 'Otro'};
+const PUB = {ongoing: 'En publicación', finished: 'Finalizada', hiatus: 'En hiatus', cancelled: 'Cancelada', upcoming: 'Próximamente', unknown: 'Desconocido'};
+const COL = {collecting: 'Coleccionando', completed: 'Completada', paused: 'En pausa', dropped: 'Abandonada'};
+const CABECERA = ['ID', 'Título', 'Tipo', 'Lista', 'Editorial', 'Edición', 'Tengo', 'Total', 'Faltan', 'Tomos que faltan', 'Leídos',
+  '% completado', 'Estado publicación', 'Estado colección', 'Precio/tomo', 'Valoración', 'Última modificación', '_datos (no editar)'];
+
+/* ---------- menú y configuración ---------- */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('🌸 Mangateca')
+    .addItem('Ver mi clave / configurar', 'configurar')
+    .addItem('Hacer copia de seguridad ahora', 'copiaManual')
+    .addItem('Generar una clave nueva', 'regenerarClave')
+    .addToUi();
+}
+
+function configurar() {
+  prepararHojas_();
+  const props = PropertiesService.getScriptProperties();
+  let clave = props.getProperty('CLAVE');
+  if (!clave) {
+    clave = Utilities.getUuid().replace(/-/g, '').slice(0, 24);
+    props.setProperty('CLAVE', clave);
+  }
+  carpetaCopias_(); // así se piden ya los permisos de Drive
+  const msg = 'Tu clave de Mangateca es:\n\n' + clave +
+    '\n\nPégala en la app (⚙️ Ajustes → Guardar en Google Drive) junto con la URL de la aplicación web (la que termina en /exec).';
+  console.log(msg);
+  try { SpreadsheetApp.getUi().alert('🌸 Mangateca', msg, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { /* ejecutado desde el editor */ }
+  return clave;
+}
+
+function regenerarClave() {
+  PropertiesService.getScriptProperties().deleteProperty('CLAVE');
+  return configurar();
+}
+
+function copiaManual() {
+  copia_(leerEstado_());
+  try { SpreadsheetApp.getUi().alert('🌸 Copia guardada en la carpeta «' + CARPETA_COPIAS + '» de tu Drive.'); } catch (e) {}
+}
+
+/* ---------- API web ---------- */
+function doGet() {
+  return json_({ok: true, app: 'Mangateca', mensaje: '🌸 El servidor de Mangateca funciona. Pega esta URL en la app.'});
+}
+
+function doPost(e) {
+  let lock = null;
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const clave = PropertiesService.getScriptProperties().getProperty('CLAVE');
+    if (!clave) throw new Error('Falta la configuración: ejecuta la función «configurar» en Apps Script.');
+    if (req.token !== clave) throw new Error('Clave incorrecta.');
+    lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    prepararHojas_();
+    const actual = leerEstado_();
+    if (req.action === 'sync') {
+      const fusion = fusionar_(actual, req);
+      if (firma_(fusion) !== firma_(actual)) escribirEstado_(fusion);
+      else marcarSync_();
+      copiaDiaria_(fusion);
+      return json_({ok: true, data: fusion, time: Date.now()});
+    }
+    if (req.action === 'backup') {
+      copia_(actual);
+      return json_({ok: true});
+    }
+    throw new Error('Acción desconocida.');
+  } catch (err) {
+    return json_({ok: false, error: String((err && err.message) || err)});
+  } finally {
+    if (lock) try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---------- fusión (misma lógica que en la app) ---------- */
+function fusionar_(a, b) {
+  const borradas = Object.assign({}, a.deleted || {});
+  Object.keys(b.deleted || {}).forEach(k => { borradas[k] = Math.max(+borradas[k] || 0, +b.deleted[k] || 0); });
+  const mapa = {};
+  (a.series || []).concat(b.series || []).forEach(s => {
+    if (!s || !s.id) return;
+    const p = mapa[s.id];
+    if (!p || (+s.updatedAt || 0) > (+p.updatedAt || 0)) mapa[s.id] = s;
+  });
+  const series = Object.keys(mapa).map(k => mapa[k]).filter(s => !((+borradas[s.id] || 0) >= (+s.updatedAt || 0)));
+  const limite = Date.now() - 365 * 864e5;
+  Object.keys(borradas).forEach(k => { if (borradas[k] < limite) delete borradas[k]; });
+  const sa = +a.settingsAt || 0, sb = +b.settingsAt || 0;
+  return {series: series, deleted: borradas, settings: sb > sa ? (b.settings || {}) : (a.settings || {}), settingsAt: Math.max(sa, sb)};
+}
+
+function firma_(st) {
+  const s = st.series.slice().sort((x, y) => String(x.id).localeCompare(String(y.id)));
+  return JSON.stringify([s, st.deleted, st.settings, st.settingsAt]);
+}
+
+/* ---------- lectura / escritura ---------- */
+function prepararHojas_() {
+  const ss = SpreadsheetApp.getActive();
+  [[HOJA_OBRAS, CABECERA], [HOJA_PORTADAS, ['ID', 'Imagen (no editar)']], [HOJA_BORRADAS, ['ID', 'Borrada (ms)']], [HOJA_AJUSTES, ['Clave', 'Valor']]]
+    .forEach(([nombre, cab]) => {
+      if (!ss.getSheetByName(nombre)) {
+        const sh = ss.insertSheet(nombre);
+        sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#ffe4f1');
+        sh.setFrozenRows(1);
+      }
+    });
+  const sobra = ss.getSheetByName('Hoja 1') || ss.getSheetByName('Sheet1') || ss.getSheetByName('Hoja1');
+  if (sobra && ss.getSheets().length > 4 && sobra.getLastRow() === 0) ss.deleteSheet(sobra);
+}
+
+function filas_(sh) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getDisplayValues();
+}
+
+// Cada trozo lleva "~" delante para que Sheets nunca lo interprete como fórmula.
+function trozos_(txt) {
+  const out = [];
+  for (let i = 0; i < txt.length; i += TROZO) out.push('~' + txt.slice(i, i + TROZO));
+  return out.length ? out : ['~'];
+}
+function unir_(celdas) {
+  return celdas.filter(c => c !== '').map(c => String(c).replace(/^~/, '')).join('');
+}
+
+function leerEstado_() {
+  const ss = SpreadsheetApp.getActive();
+  const portadas = {};
+  filas_(ss.getSheetByName(HOJA_PORTADAS)).forEach(r => { if (r[0]) portadas[r[0]] = unir_(r.slice(1)); });
+  const series = [];
+  filas_(ss.getSheetByName(HOJA_OBRAS)).forEach(r => {
+    if (!r[0]) return;
+    const txt = unir_(r.slice(CABECERA.length - 1));
+    if (!txt) return;
+    try {
+      const s = JSON.parse(txt);
+      if (s.cover === '__portada__') s.cover = portadas[s.id] || '';
+      series.push(s);
+    } catch (e) { console.warn('Fila ilegible: ' + r[0]); }
+  });
+  const deleted = {};
+  filas_(ss.getSheetByName(HOJA_BORRADAS)).forEach(r => { if (r[0]) deleted[r[0]] = +r[1] || 0; });
+  const aj = {};
+  filas_(ss.getSheetByName(HOJA_AJUSTES)).forEach(r => { if (r[0]) aj[r[0]] = r[1]; });
+  let settings = {};
+  try { settings = JSON.parse(aj.settings || '{}'); } catch (e) {}
+  return {series: series, deleted: deleted, settings: settings, settingsAt: +aj.settingsAt || 0};
+}
+
+function rangos_(arr) {
+  const out = []; let a = null, b = null;
+  arr.forEach(n => {
+    if (a === null) { a = b = n; } else if (n === b + 1) { b = n; } else { out.push(a === b ? a : a + '–' + b); a = b = n; }
+  });
+  if (a !== null) out.push(a === b ? a : a + '–' + b);
+  return out.join(', ');
+}
+function texto_(v) { // evita que un título como "=..." se lea como fórmula
+  const s = v == null ? '' : String(v);
+  return /^[=+\-@]/.test(s) ? ' ' + s : s;
+}
+
+function escribirEstado_(st) {
+  const ss = SpreadsheetApp.getActive();
+  const tz = Session.getScriptTimeZone();
+  const series = st.series.slice().sort((x, y) => String(x.title).localeCompare(String(y.title), 'es'));
+  const filasO = [], filasP = [];
+  series.forEach(s => {
+    const c = Object.assign({}, s);
+    if (String(c.cover || '').indexOf('data:') === 0) { filasP.push([s.id].concat(trozos_(c.cover))); c.cover = '__portada__'; }
+    const v = Array.isArray(s.vols) ? s.vols : [];
+    const T = v.length, o = v.filter(x => x > 0).length, r = v.filter(x => x === 2).length;
+    const faltan = []; v.forEach((x, i) => { if (!x) faltan.push(i + 1); });
+    const deseo = s.list === 'wishlist';
+    filasO.push([
+      s.id, texto_(s.title), TIPOS[s.type] || s.type, deseo ? 'Deseos' : 'Biblioteca', texto_(s.publisher), texto_(s.edition),
+      o, T, T - o, rangos_(faltan), r, T ? Math.round(o / T * 100) + '%' : '', PUB[s.pubStatus] || '', deseo ? '' : (COL[s.colStatus] || ''),
+      s.price || '', s.rating ? '★'.repeat(s.rating) : '', s.updatedAt ? Utilities.formatDate(new Date(+s.updatedAt), tz, 'yyyy-MM-dd HH:mm') : '',
+    ].concat(trozos_(JSON.stringify(c))));
+  });
+  volcar_(ss.getSheetByName(HOJA_OBRAS), CABECERA, filasO);
+  volcar_(ss.getSheetByName(HOJA_PORTADAS), ['ID', 'Imagen (no editar)'], filasP);
+  volcar_(ss.getSheetByName(HOJA_BORRADAS), ['ID', 'Borrada (ms)'], Object.keys(st.deleted || {}).map(k => [k, String(st.deleted[k])]));
+  volcar_(ss.getSheetByName(HOJA_AJUSTES), ['Clave', 'Valor'], [
+    ['settings', JSON.stringify(st.settings || {})], ['settingsAt', String(st.settingsAt || 0)], ['ultimaSync', new Date().toISOString()]]);
+}
+
+function marcarSync_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(HOJA_AJUSTES);
+  const f = filas_(sh);
+  const i = f.findIndex(r => r[0] === 'ultimaSync');
+  if (i >= 0) sh.getRange(i + 2, 2).setValue(new Date().toISOString());
+}
+
+function volcar_(sh, cab, filas) {
+  let w = cab.length;
+  filas.forEach(f => { if (f.length > w) w = f.length; });
+  const todo = [cab].concat(filas).map(f => {
+    const r = f.map(x => (x == null ? '' : String(x)));
+    while (r.length < w) r.push('');
+    return r;
+  });
+  if (sh.getMaxRows() < todo.length) sh.insertRowsAfter(sh.getMaxRows(), todo.length - sh.getMaxRows());
+  if (sh.getMaxColumns() < w) sh.insertColumnsAfter(sh.getMaxColumns(), w - sh.getMaxColumns());
+  sh.clearContents();
+  const rango = sh.getRange(1, 1, todo.length, w);
+  rango.setNumberFormat('@');
+  rango.setValues(todo);
+  sh.getRange(1, 1, 1, w).setFontWeight('bold').setBackground('#ffe4f1');
+  sh.setFrozenRows(1);
+}
+
+/* ---------- copias de seguridad en Drive ---------- */
+function carpetaCopias_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('CARPETA');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  const nueva = DriveApp.createFolder(CARPETA_COPIAS);
+  props.setProperty('CARPETA', nueva.getId());
+  return nueva;
+}
+
+function copia_(st) {
+  const carpeta = carpetaCopias_();
+  const nombre = 'mangateca-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd_HHmm') + '.json';
+  carpeta.createFile(nombre, JSON.stringify({version: 1, series: st.series, deleted: st.deleted, settings: st.settings, settingsAt: st.settingsAt}), MimeType.PLAIN_TEXT);
+  const archivos = [];
+  const it = carpeta.getFiles();
+  while (it.hasNext()) archivos.push(it.next());
+  archivos.sort((x, y) => y.getDateCreated() - x.getDateCreated());
+  archivos.slice(COPIAS_MAX).forEach(f => f.setTrashed(true));
+  PropertiesService.getScriptProperties().setProperty('ULTIMA_COPIA', String(Date.now()));
+}
+
+function copiaDiaria_(st) {
+  const ultima = +PropertiesService.getScriptProperties().getProperty('ULTIMA_COPIA') || 0;
+  if (Date.now() - ultima < COPIA_CADA_MS || !st.series.length) return;
+  try { copia_(st); } catch (e) { console.warn('No se pudo crear la copia: ' + e); }
+}
+</script>
 
 <script>
 'use strict';
@@ -367,7 +653,7 @@ function ranges(arr) {
   return out.join(', ');
 }
 
-function defaults() { return {version:1, series:[], settings:{theme:'light', currency:'€', name:'', titlePref:'romaji'}}; }
+function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, settings:{theme:'light', currency:'€', name:'', titlePref:'romaji'}}; }
 function normalize(s) {
   const base = {id:uid(), list:'library', title:'Sin título', altTitle:'', type:'manga', anilistId:null, cover:'', authors:'', publisher:'', edition:'',
     pubStatus:'unknown', colStatus:'collecting', vols:[], price:0, rating:0, notes:'', genres:[], synopsis:'', priority:2, link:'',
@@ -386,14 +672,138 @@ function load() {
     if (d && Array.isArray(d.series)) {
       d.settings = Object.assign(defaults().settings, d.settings || {});
       d.series = d.series.map(normalize);
+      d.deleted = d.deleted && typeof d.deleted === 'object' ? d.deleted : {};
+      d.settingsAt = +d.settingsAt || 0;
       return d;
     }
   } catch (e) { console.warn(e); }
   return defaults();
 }
-function save() {
+function saveLocal() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); }
-  catch (e) { toast('⚠️ No se pudo guardar (¿almacenamiento lleno?). Exporta una copia y usa portadas por URL.', 'err'); }
+  catch (e) { toast('⚠️ No se pudo guardar en el navegador (¿almacenamiento lleno?).' + (syncOn() ? ' Tus datos siguen subiéndose a Drive.' : ' Exporta una copia.'), 'err'); }
+}
+function save() { saveLocal(); scheduleSync(); }
+function tombstone(ids) { const t = Date.now(); ids.forEach(id => DB.deleted[id] = t); }
+
+/* ---------- sincronización con Google Sheets (Apps Script) ---------- */
+const SYNC_KEY = 'mangateca:sync';
+let SYNC = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } })();
+SYNC.status = SYNC.url ? 'pending' : '';
+let syncTimer = null, syncBusy = false, syncQueued = false, syncDirty = false;
+const syncOn = () => !!(SYNC.url && SYNC.token);
+function saveSyncCfg() { localStorage.setItem(SYNC_KEY, JSON.stringify({url: SYNC.url, token: SYNC.token, last: SYNC.last})); }
+function sharedSettings() { const {name, currency, titlePref} = DB.settings; return {name, currency, titlePref}; }
+function mergeState(a, b) {
+  const deleted = Object.assign({}, a.deleted || {});
+  Object.keys(b.deleted || {}).forEach(k => { deleted[k] = Math.max(+deleted[k] || 0, +b.deleted[k] || 0); });
+  const m = new Map();
+  for (const s of [...(a.series || []), ...(b.series || [])]) {
+    if (!s || !s.id) continue;
+    const p = m.get(s.id);
+    if (!p || (+s.updatedAt || 0) > (+p.updatedAt || 0)) m.set(s.id, s);
+  }
+  const series = [...m.values()].filter(s => !((+deleted[s.id] || 0) >= (+s.updatedAt || 0)));
+  const sa = +a.settingsAt || 0, sb = +b.settingsAt || 0;
+  return {series, deleted, settings: sb > sa ? (b.settings || {}) : (a.settings || {}), settingsAt: Math.max(sa, sb)};
+}
+function syncPayload() {
+  return JSON.stringify({action:'sync', token:SYNC.token, series:DB.series, deleted:DB.deleted, settings:sharedSettings(), settingsAt:DB.settingsAt || 0});
+}
+function setSyncStatus(st, msg = '') {
+  SYNC.status = st; SYNC.error = msg;
+  const b = $('#syncBtn');
+  if (b) {
+    b.hidden = !syncOn();
+    b.textContent = {ok:'☁️', pending:'⏳', syncing:'🔄', error:'⚠️', offline:'📴'}[st] || '☁️';
+    b.title = {ok:'Sincronizado con Google Drive', pending:'Cambios pendientes de subir', syncing:'Sincronizando…', error:'Error de sincronización: ' + msg, offline:'Sin conexión'}[st] || 'Google Drive';
+    b.classList.toggle('spinning', st === 'syncing');
+  }
+  const box = $('#syncStatus'); if (box) box.innerHTML = syncStatusHTML();
+}
+function scheduleSync(delay = 2000) {
+  if (!syncOn()) return;
+  syncDirty = true; setSyncStatus('pending');
+  clearTimeout(syncTimer); syncTimer = setTimeout(runSync, delay);
+}
+async function runSync(manual = false) {
+  if (!syncOn()) return false;
+  clearTimeout(syncTimer);
+  if (syncBusy) { syncQueued = true; return false; }
+  if (!navigator.onLine) { setSyncStatus('offline'); return false; }
+  syncBusy = true; syncDirty = false; setSyncStatus('syncing');
+  let ok = false;
+  try {
+    const res = await fetch(SYNC.url, {method:'POST', body:syncPayload(), redirect:'follow'});
+    let j;
+    try { j = await res.json(); } catch { throw new Error('Respuesta no válida. Revisa que la URL sea la de la aplicación web (termina en /exec) y que el acceso sea «Cualquier usuario».'); }
+    if (!j.ok) throw new Error(j.error || 'Error desconocido');
+    const before = JSON.stringify(DB.series);
+    const m = mergeState({series:DB.series, deleted:DB.deleted, settings:sharedSettings(), settingsAt:DB.settingsAt}, j.data);
+    DB.series = m.series.map(normalize); DB.deleted = m.deleted;
+    Object.assign(DB.settings, m.settings); DB.settingsAt = m.settingsAt;
+    saveLocal();
+    SYNC.last = Date.now(); saveSyncCfg();
+    setSyncStatus(syncDirty ? 'pending' : 'ok');
+    if (JSON.stringify(DB.series) !== before) softRefresh();
+    if (manual) toast('☁️ Sincronizado con Google Drive ' + kao());
+    ok = true;
+  } catch (e) {
+    syncDirty = true;
+    setSyncStatus('error', e.message === 'Failed to fetch' ? 'No se pudo conectar con Google. Revisa la URL y tu conexión.' : e.message);
+    if (manual) toast('⚠️ ' + SYNC.error, 'err');
+  } finally {
+    syncBusy = false;
+    if (syncQueued || (ok && syncDirty)) { syncQueued = false; scheduleSync(500); }
+  }
+  return ok;
+}
+function softRefresh() {
+  if ($('#seriesForm')) return;
+  const ovs = document.querySelectorAll('.overlay .mbody[data-detail]');
+  const id = ovs.length ? ovs[ovs.length - 1].dataset.detail : null;
+  if (id && !byId(id)) closeAll();
+  if (UI.view === 'library') { const r = $('#libResults'); if (r) r.innerHTML = libResults(); }
+  else if (UI.view !== 'settings') render();
+  const typing = document.activeElement && document.activeElement.matches('textarea,input');
+  if (id && byId(id) && !typing) ovs[ovs.length - 1].innerHTML = detailHTML(byId(id));
+}
+function syncStatusHTML() {
+  if (!syncOn()) return `<p class="sstat">🔌 No conectado: ahora mismo tus datos solo están en este navegador.</p>`;
+  const m = {ok:'✅ Todo guardado en Google Drive', pending:'⏳ Hay cambios pendientes de subir…', syncing:'🔄 Sincronizando…', error:'⚠️ ' + esc(SYNC.error || 'Error'), offline:'📴 Sin conexión: se subirá en cuanto vuelva'};
+  return `<p class="sstat ${SYNC.status}">${m[SYNC.status] || '☁️ Conectado'}${SYNC.last ? `<br><small>Última sincronización: ${new Date(SYNC.last).toLocaleString('es-ES')}</small>` : ''}</p>`;
+}
+function syncCardHTML() {
+  return `<div class="card-box" style="grid-column:1/-1"><h3>☁️ Guardar en Google Drive</h3>
+    <p>Conecta la app a una hoja de Google Sheets de tu Drive. Cada cambio se guarda allí automáticamente, puedes usar la misma colección en el móvil y en el ordenador, y cada día se guarda una copia de seguridad en una carpeta de tu Drive.</p>
+    <div id="syncStatus">${syncStatusHTML()}</div>
+    <div class="ffields">
+      <label>URL de la aplicación web<input id="syncUrl" value="${esc(SYNC.url || '')}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></label>
+      <label>Clave secreta<input id="syncToken" type="password" value="${esc(SYNC.token || '')}" placeholder="La que te dio «configurar»" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <button class="btn primary" data-action="syncConnect">🔗 ${syncOn() ? 'Guardar y sincronizar' : 'Conectar'}</button>
+      ${syncOn() ? `<button class="btn" data-action="syncNow">🔄 Sincronizar ahora</button><button class="btn" data-action="syncBackup">🗂️ Copia en Drive ahora</button><button class="btn ghost" data-action="syncOff">Desconectar</button>` : ''}
+      <button class="btn ghost" data-action="syncHelp">📖 Cómo configurarlo (5 min)</button>
+    </div></div>`;
+}
+function syncHelp() {
+  openModal(`<h2>☁️ Conectar con Google Drive</h2>
+  <p class="muted">Solo se hace una vez. Usarás una hoja de cálculo de <b>tu</b> Drive con un pequeño programa (Apps Script) que hace de puente. Nadie más puede leer ni escribir sin tu clave.</p>
+  <ol class="steps">
+    <li>Abre <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> para crear una hoja nueva y llámala, por ejemplo, <b>Mangateca</b>.</li>
+    <li>En el menú, ve a <span class="kbd">Extensiones → Apps Script</span>. Borra el código que aparece y pega el del servidor:<br>
+      <button class="btn sm primary" data-action="copyGs" style="margin-top:6px">📋 Copiar código del servidor</button> <small class="muted">(también está en <code>apps-script/Code.gs</code> del repositorio)</small></li>
+    <li>Pulsa 💾 Guardar. Arriba, en el desplegable de funciones, elige <code>configurar</code> y pulsa <span class="kbd">▶ Ejecutar</span>.<br>
+      Google te pedirá permisos: <i>Revisar permisos → tu cuenta → Configuración avanzada → Ir a … (no seguro) → Permitir</i>. Sale ese aviso porque el script es tuyo y no está verificado por Google.<br>
+      En el <b>registro de ejecución</b> de abajo aparecerá tu <b>clave</b>. También puedes verla en la hoja, en el menú <span class="kbd">🌸 Mangateca → Ver mi clave</span>.</li>
+    <li>Pulsa <span class="kbd">Implementar → Nueva implementación</span>, haz clic en ⚙️ y elige <b>Aplicación web</b>.<br>
+      · Ejecutar como: <b>Yo</b><br>· Quién tiene acceso: <b>Cualquier usuario</b> <small class="muted">(sin la clave no se puede hacer nada)</small><br>
+      Pulsa <b>Implementar</b> y copia la <b>URL de la aplicación web</b> (termina en <code>/exec</code>).</li>
+    <li>Pega aquí la URL y la clave y pulsa <b>Conectar</b>. ✨ En cada dispositivo que uses (móvil, otro ordenador…) pon la misma URL y clave.</li>
+  </ol>
+  <p class="hint">💡 Si en el futuro actualizas el código del servidor: <i>Implementar → Gestionar implementaciones → ✏️ → Versión: Nueva versión</i>. Así la URL no cambia.</p>
+  <div class="actions"><button class="btn primary" data-action="close">¡Entendido!</button></div>`, 'wide');
 }
 function touch(s) { s.updatedAt = Date.now(); save(); }
 
@@ -640,6 +1050,7 @@ function viewSettings() {
   return `
   <div class="pagehead"><div><h1>⚙️ Ajustes</h1><p>Personaliza tu Mangateca y guarda copias de seguridad.</p></div></div>
   <div class="setgrid">
+    ${syncCardHTML()}
     <div class="card-box"><h3>🎀 Personalización</h3>
       <label>Tu nombre (para el saludo)<input data-setting="name" value="${esc(DB.settings.name)}" placeholder="Ej: Sakura"></label>
       <label>Tema<select data-setting="theme">${opts({light:'🌸 Claro rosita', dark:'🌙 Oscuro violeta'}, DB.settings.theme)}</select></label>
@@ -647,7 +1058,7 @@ function viewSettings() {
       <label>Título preferido al importar de AniList<select data-setting="titlePref">${opts({romaji:'Romaji (Shingeki no Kyojin)', english:'Inglés (Attack on Titan)', native:'Nativo (進撃の巨人)'}, DB.settings.titlePref)}</select></label>
     </div>
     <div class="card-box"><h3>💾 Copias de seguridad</h3>
-      <p>Tus datos se guardan solo en este navegador (${(size / 1024).toFixed(1)} KB). Exporta una copia de vez en cuando o para pasarla a otro dispositivo.</p>
+      <p>${syncOn() ? 'Tus datos están en este navegador y en tu hoja de Google Drive' : 'Tus datos se guardan solo en este navegador'} (${(size / 1024).toFixed(1)} KB). También puedes exportar una copia en un archivo.</p>
       <div class="row"><button class="btn primary" data-action="exportJson">📤 Exportar JSON</button><button class="btn" data-action="import">📥 Importar JSON</button></div>
       <div class="row"><button class="btn" data-action="exportCsv">📊 Exportar a Excel (CSV)</button></div>
     </div>
@@ -970,10 +1381,14 @@ async function importJson(file) {
     if (!Array.isArray(arr)) throw new Error('Formato no válido');
     const mode = DB.series.length ? await ask(`El archivo tiene ${arr.length} obras. ¿Quieres fusionarlas con las tuyas o reemplazar todo?`, {ok:'Fusionar', alt:'Reemplazar todo', title:'📥 Importar copia'}) : 'ok';
     if (!mode) return;
-    const incoming = arr.map(normalize);
-    if (mode === 'alt') DB.series = incoming;
+    const now = Date.now();
+    const incoming = arr.map(normalize).map(s => {
+      if (mode === 'alt' || DB.deleted[s.id]) { s.updatedAt = now; delete DB.deleted[s.id]; }
+      return s;
+    });
+    if (mode === 'alt') { const keep = new Set(incoming.map(s => s.id)); tombstone(DB.series.filter(s => !keep.has(s.id)).map(s => s.id)); DB.series = incoming; }
     else { const m = new Map(DB.series.map(s => [s.id, s])); incoming.forEach(s => m.set(s.id, s)); DB.series = [...m.values()]; }
-    if (d.settings && mode === 'alt') DB.settings = Object.assign(defaults().settings, d.settings);
+    if (d.settings && mode === 'alt') { DB.settings = Object.assign(defaults().settings, d.settings); DB.settingsAt = now; }
     save(); applyTheme(); render();
     toast(`📥 ${incoming.length} obras importadas ${kao()}`);
   } catch (e) { toast('No se pudo importar: ' + e.message, 'err'); }
@@ -1016,7 +1431,7 @@ document.addEventListener('click', async e => {
     case 'rate': s.rating = s.rating === +a.dataset.v ? 0 : +a.dataset.v; touch(s); refreshUI(id); break;
     case 'prio': s.priority = +a.dataset.v; touch(s); refreshUI(id); break;
     case 'edit': openForm(s, false); break;
-    case 'delete': if (await ask(`Se eliminará «${s.title}» y todos sus datos.`, {ok:'Eliminar', danger:true})) { DB.series = DB.series.filter(x => x.id !== id); save(); closeAll(); render(); toast('🗑️ Eliminada'); } break;
+    case 'delete': if (await ask(`Se eliminará «${s.title}» y todos sus datos.`, {ok:'Eliminar', danger:true})) { tombstone([id]); DB.series = DB.series.filter(x => x.id !== id); save(); closeAll(); render(); toast('🗑️ Eliminada'); } break;
     case 'towish': s.list = 'wishlist'; touch(s); closeAll(); render(); toast('💖 Movida a deseos'); break;
     case 'tolib': {
       const r = total(s) ? await ask('¿Has comprado todos los tomos o solo empiezas la colección?', {ok:'Tengo todos', alt:'Solo algunos', cancel:'Cancelar', title:'🛍️ ¡Yay, nueva colección!'}) : 'alt';
@@ -1040,7 +1455,24 @@ document.addEventListener('click', async e => {
     case 'exportJson': download(`mangateca-backup-${today()}.json`, JSON.stringify(DB, null, 1), 'application/json'); toast('📤 Copia exportada'); break;
     case 'exportCsv': exportCsv(); break;
     case 'import': $('#importFile').click(); break;
-    case 'wipe': if (await ask('Se borrarán TODAS tus obras de este navegador. No se puede deshacer.', {ok:'Borrar todo', danger:true})) { DB.series = []; save(); render(); toast('Todo borrado (╥﹏╥)'); } break;
+    case 'syncNow': if (syncOn()) runSync(true); break;
+    case 'syncHelp': syncHelp(); break;
+    case 'copyGs': { const code = $('#gsCode').textContent.trim(); try { await navigator.clipboard.writeText(code); toast('📋 Código copiado. ¡Pégalo en Apps Script!'); } catch { download('Code.gs', code, 'text/plain'); toast('Código descargado como Code.gs'); } break; }
+    case 'syncConnect': {
+      const url = $('#syncUrl').value.trim(), token = $('#syncToken').value.trim();
+      if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) return toast('La URL debe empezar por https://script.google.com/…', 'err');
+      if (/\/dev(\?|$)/.test(url)) return toast('Usa la URL que termina en /exec, no la de /dev', 'err');
+      if (!token) return toast('Falta la clave secreta', 'err');
+      SYNC.url = url; SYNC.token = token; saveSyncCfg();
+      a.disabled = true; a.innerHTML = '<span class="spin">🌸</span> Conectando…';
+      const ok = await runSync(false);
+      if (ok) { toast(`☁️ ¡Conectado! ${DB.series.length} obras guardadas en tu Drive ${kao()}`); confetti(); render(); }
+      else { toast('⚠️ ' + SYNC.error, 'err'); render(); }
+      break;
+    }
+    case 'syncOff': if (await ask('La app dejará de guardar en Google Drive desde este navegador. Los datos de la hoja no se borran.', {ok:'Desconectar'})) { SYNC = {}; localStorage.removeItem(SYNC_KEY); setSyncStatus(''); render(); toast('🔌 Desconectado'); } break;
+    case 'syncBackup': try { a.disabled = true; const r = await fetch(SYNC.url, {method:'POST', body:JSON.stringify({action:'backup', token:SYNC.token})}); const j = await r.json(); if (!j.ok) throw new Error(j.error); toast('🗂️ Copia guardada en la carpeta «Mangateca · copias de seguridad» de tu Drive'); } catch (err) { toast('⚠️ ' + (err.message || err), 'err'); } a.disabled = false; break;
+    case 'wipe': if (await ask('Se borrarán TODAS tus obras de este navegador. No se puede deshacer.', {ok:'Borrar todo', danger:true})) { tombstone(DB.series.map(x => x.id)); DB.series = []; save(); render(); toast('Todo borrado (╥﹏╥)'); } break;
   }
 });
 function rangeDialog(s) {
@@ -1072,7 +1504,7 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.filter) { UI[t.dataset.filter] = t.type === 'checkbox' ? t.checked : t.value; $('#libResults').innerHTML = libResults(); }
   if (t.dataset.field === 'colStatus') { const s = byId(t.dataset.id); s.colStatus = t.value; touch(s); refreshUI(s.id); }
-  if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.value; save(); applyTheme(); }
+  if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.value; if (t.dataset.setting !== 'theme') DB.settingsAt = Date.now(); save(); applyTheme(); }
   if (t.name === 'list' && $('#seriesForm')) $('#seriesForm').dataset.list = t.value;
   if (t.name === 'type' && $('#seriesForm') && !FORM_DRAFT.cover) $('#cprev').innerHTML = coverHTML({title: $('#seriesForm').title.value, type: t.value});
   if (t.id === 'coverFile' && t.files[0]) { try { setFormCover(await resizeImage(t.files[0])); $('#seriesForm').coverUrl.value = ''; } catch { toast('No se pudo leer la imagen', 'err'); } }
@@ -1086,6 +1518,16 @@ document.addEventListener('keydown', e => {
 /* ---------- inicio ---------- */
 applyTheme();
 render();
+setSyncStatus(SYNC.status);
+if (syncOn()) runSync();
+document.addEventListener('visibilitychange', () => {
+  if (!syncOn()) return;
+  if (document.visibilityState === 'visible' && Date.now() - (SYNC.last || 0) > 30000) runSync();
+  if (document.visibilityState === 'hidden' && syncDirty) navigator.sendBeacon?.(SYNC.url, new Blob([syncPayload()], {type:'text/plain'}));
+});
+window.addEventListener('online', () => syncOn() && runSync());
+window.addEventListener('offline', () => syncOn() && setSyncStatus('offline'));
+setInterval(() => { if (syncOn() && document.visibilityState === 'visible' && !syncBusy) runSync(); }, 5 * 60 * 1000);
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
