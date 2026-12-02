@@ -37,6 +37,8 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
+/* red de seguridad: nada puede crear scroll horizontal en la página (clip no rompe la cabecera fija) */
+html,body{overflow-x:clip}
 body{margin:0;font-family:Nunito,system-ui,sans-serif;color:var(--text);
   background:radial-gradient(var(--line) 1.4px,transparent 1.5px) 0 0/22px 22px,var(--bg);
   min-height:100vh;padding-bottom:110px}
@@ -121,7 +123,7 @@ label{font-weight:700;font-size:var(--fs-2);display:flex;flex-direction:column;g
 .stat .e{font-size:1.4rem}
 .stat b{display:block;font-family:Fredoka;font-size:1.7rem;line-height:1.1;margin-top:2px}
 .stat small{color:var(--muted);font-weight:800}
-.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-top:18px}
+.dash{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;margin-top:18px}
 .dash h3{font-size:var(--fs-3)}
 .mrow{display:flex;gap:12px;align-items:center;padding:8px;border-radius:14px;cursor:pointer;transition:.15s}
 .mrow:hover{background:var(--pink-soft)}
@@ -239,7 +241,7 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
 .seg>*{flex:1;text-align:center;border:0;background:transparent;border-radius:999px;padding:.55em;font-weight:800;cursor:pointer;flex-direction:row;justify-content:center;align-items:center;font-size:var(--fs-2)}
 .seg>.on,.seg label:has(input:checked){background:var(--card);box-shadow:var(--shadow)}
 .seg input{display:none}
-.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:14px}
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:10px;margin-top:14px}
 .res{display:flex;gap:10px;align-items:center;text-align:left;border:2px solid var(--line);background:var(--card2);border-radius:16px;padding:7px;cursor:pointer;transition:.15s}
 .res:hover{border-color:var(--pink);transform:translateY(-2px)}
 .res .cover{width:52px;border-radius:9px;flex:none}
@@ -284,7 +286,7 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
 .steps li{margin-bottom:10px}
 .steps code,.kbd{background:var(--violet-soft);padding:.1em .45em;border-radius:7px;font-weight:800;font-size:.88em}
 /* settings */
-.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.setgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
 .setgrid .card-box{display:flex;flex-direction:column;gap:12px}
 .setgrid p{margin:0;color:var(--muted);font-weight:600;font-size:var(--fs-2);line-height:1.45}
 
@@ -334,10 +336,12 @@ details.menu{position:relative;margin:0;padding:0;background:none;border:0}
 h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .tdot{display:inline-block;width:.62em;height:.62em;border-radius:50%;background:var(--c);margin-right:.35em;vertical-align:.02em;flex:none}
 /* ---------- fase 2: inicio con acciones, filtros, deseos ---------- */
-.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:18px}
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin-top:18px}
 .acts h3{font-size:var(--fs-3)}
 .arow{display:flex;align-items:center;gap:8px}
 .arow .mrow{flex:1;min-width:0}
+/* en una rejilla, un título largo sin cortar no debe ensanchar la columna (y con ella la página) */
+.acts>*,.dash>*,.setgrid>*,.results>*,.grid>*,.stats>*{min-width:0}
 .arow .btn{flex:none}
 .linkbtn.more{display:block;margin:8px 0 0 auto;color:var(--link);font-size:var(--fs-2)}
 /* cifras en una sola fila que se desplaza en horizontal */
@@ -454,6 +458,11 @@ details.more[open]>summary{margin-bottom:14px}
   .stats.row1 .stat{flex-basis:128px;padding:10px 12px}
   .stats.row1 .stat b{font-size:1.4rem}
   .wtabs button{font-size:var(--fs-1)}
+  /* en el móvil los textos largos de los botones se parten en vez de ensanchar la página */
+  .btn{white-space:normal;text-align:center;max-width:100%}
+  .top{gap:10px}
+  .brand{min-width:0}
+  .hbtns{gap:6px;flex:none}
   .spine{height:160px}.spine span{max-height:120px}
   /* ficha a pantalla completa en el móvil, con la barra de acciones fija abajo */
   .overlay:has(.modal.sheet){padding:0}
@@ -465,6 +474,8 @@ details.more[open]>summary{margin-bottom:14px}
   .fess{grid-template-columns:1fr}
 }
 @keyframes slideup{from{transform:translateY(30px);opacity:0}}
+/* móviles muy estrechos (≤ 360 px): en la cabecera solo el logo, para que quepan los tres botones */
+@media (max-width:360px){.brand b{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
