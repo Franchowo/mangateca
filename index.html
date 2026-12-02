@@ -355,6 +355,8 @@ h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .fpanel{align-items:flex-end}
 .fpanel>label:not(.toggle){flex:1 1 200px}
 .only-mobile{display:none}
+/* en el móvil el orden se ve siempre (en escritorio ya está en la fila de filtros) */
+.msort{display:none}
 .tsearch .search{flex:1}
 .wtabs{margin:0 0 18px}
 .shop{display:flex;flex-direction:column;gap:4px;margin-top:14px}
@@ -452,6 +454,8 @@ details.more[open]>summary{margin-bottom:14px}
   /* biblioteca en el móvil: solo buscador y botón «Filtros»; los filtros se abren en una hoja */
   .only-mobile{display:inline-flex}
   .only-desktop{display:none!important}
+  .msort{display:flex;flex-direction:row;align-items:center;gap:10px;white-space:nowrap}
+  .msort select{flex:1;min-width:0}
   .toolbar{padding:10px;gap:10px}
   .tsearch{flex-wrap:nowrap}
   .tsearch .btn{flex:none}
@@ -1583,6 +1587,7 @@ function viewLibrary() {
       <input class="search" type="search" id="libSearch" placeholder="🔍 Buscar por título, autor, editorial, notas…" value="${esc(UI.q)}" aria-label="Buscar en la biblioteca">
       <button class="btn only-mobile" data-action="filters">${ic('sliders')} Filtros${nf ? ` · ${nf}` : ''}</button>
     </div>
+    <label class="msort">Ordenar por<select data-filter="sort" aria-label="Ordenar la biblioteca">${opts(SORTS, UI.sort)}</select></label>
     <div class="row fpanel only-desktop">${filterControls()}</div>
     <div class="chips scroll">${chips}</div>
     <div id="activeFilters">${activeFiltersHTML()}</div>
