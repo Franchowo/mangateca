@@ -274,6 +274,53 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
 .setgrid .card-box{display:flex;flex-direction:column;gap:12px}
 .setgrid p{margin:0;color:var(--muted);font-weight:600;font-size:.9rem;line-height:1.45}
 
+/* ---------- ficha de obra (fase 1) ---------- */
+.dtop{display:grid;grid-template-columns:120px 1fr;gap:18px;align-items:start}
+.dtop .dinfo h2{margin:2px 0 4px}
+.dsub{margin:0 0 8px;color:var(--muted);font-weight:700;font-size:.92rem}
+.dprog{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
+.dprog .bar{flex:1;max-width:280px}
+.dprog span{font-weight:700;font-size:.9rem;white-space:nowrap}
+.dnext{margin:6px 0 0;font-weight:700;font-size:.9rem}
+.vhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:20px 0 6px}
+.vhead h4{margin:0}
+.vmode{display:inline-flex;background:var(--pink-soft);border-radius:999px;padding:3px;gap:3px}
+.vmode button{border:0;background:transparent;border-radius:999px;padding:.35em .9em;font-weight:800;font-size:.85rem;cursor:pointer}
+.vmode button.on{background:var(--card);box-shadow:var(--shadow)}
+.vhead .menu{margin-left:auto}
+.vhint{margin:0 0 10px}
+.vols{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+/* tres estados que se distinguen por forma, no solo por color: borde discontinuo / relleno / relleno con ✓ */
+.vol.v0{border:2px dashed color-mix(in srgb,var(--muted) 55%,transparent)}
+.vol.v1{background:var(--pink-soft);border:2px solid var(--pink);color:var(--text)}
+.vol.v2::after{content:"✓";font-size:.75rem;font-weight:900;top:2px;right:5px}
+details.menu{position:relative;margin:0;padding:0;background:none;border:0}
+.menu>summary{list-style:none;cursor:pointer}
+.menu>summary::-webkit-details-marker{display:none}
+.menu-list{position:absolute;right:0;top:calc(100% + 6px);z-index:5;background:var(--card);border:2px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;min-width:200px}
+.menu-list button{border:0;background:none;text-align:left;padding:.6em .8em;border-radius:10px;font-weight:700;cursor:pointer}
+.menu-list button:hover{background:var(--pink-soft)}
+.dsec{margin-top:12px}
+.dsec>summary{display:flex;justify-content:space-between;gap:10px}
+.dsec>summary small{color:var(--muted);font-weight:700}
+.dsec .facts{margin-top:12px}
+.dsec .row{margin-top:10px}
+.dactions{position:sticky;bottom:-26px;margin:20px -26px -26px;padding:14px 26px;background:var(--card);border-top:2px dashed var(--line);display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;z-index:3}
+.dactions .dz{margin-right:auto}
+/* añadir: búsqueda única */
+.rgroup{margin-top:16px}
+.rgroup>h4{margin:0 0 4px;font-size:.98rem}
+.rgroup>.hint{margin-bottom:6px}
+.res[disabled]{opacity:.7;cursor:progress}
+/* formulario en dos pasos */
+.fsum{display:grid;grid-template-columns:90px 1fr;gap:14px;align-items:center;margin-bottom:14px}
+.fsum h3{margin:0 0 4px}
+.fsum p{margin:0;color:var(--muted);font-weight:700;font-size:.9rem}
+.fess{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:6px}
+details.more{margin-top:14px}
+details.more>summary{margin-bottom:4px}
+details.more[open]>summary{margin-bottom:14px}
+
 /* ---------- responsive ---------- */
 @media (max-width:760px){
   .top{padding:10px 14px;backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg)}
@@ -301,7 +348,17 @@ select.inline{width:auto;padding:.35em .7em;border-radius:999px}
   .gap{grid-template-columns:48px 1fr}
   .gap .btn{grid-column:1/-1;justify-content:center}
   .trow{grid-template-columns:110px 1fr 50px}
+  /* ficha a pantalla completa en el móvil, con la barra de acciones fija abajo */
+  .overlay:has(.modal.sheet){padding:0}
+  .modal.sheet{width:100%;height:100%;max-height:none;border-radius:0;border:0;padding:16px 16px 0;animation:slideup .25s ease-out}
+  .modal.sheet .dactions{bottom:0;margin:20px -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .dtop{grid-template-columns:92px 1fr;gap:14px}
+  .dtop .dinfo h2{font-size:1.2rem;padding-right:34px}
+  .fsum{grid-template-columns:70px 1fr}
+  .fess{grid-template-columns:1fr}
 }
+@keyframes slideup{from{transform:translateY(30px);opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -1066,8 +1123,18 @@ function openModal(html, cls = '') {
   o.addEventListener('mousedown', e => { if (e.target === o) closeModal(); });
   document.body.appendChild(o);
   document.body.classList.add('noscroll');
+  // «Atrás» (botón o gesto del móvil) cierra el diálogo en lugar de salir de la app: mientras haya diálogos
+  // abiertos hay una entrada propia en el historial. Se reutiliza si ya existe, para no acumular entradas.
+  if (!history.state?.mgModal) history.pushState({mgModal: true}, '');
   return o;
 }
+addEventListener('popstate', () => {
+  const all = document.querySelectorAll('.overlay');
+  if (!all.length) return;
+  all[all.length - 1].remove();
+  if (all.length > 1) history.pushState({mgModal: true}, ''); // quedan diálogos: el siguiente «Atrás» cierra el siguiente
+  else document.body.classList.remove('noscroll');
+});
 function closeModal() {
   const all = document.querySelectorAll('.overlay');
   if (all.length) all[all.length - 1].remove();
@@ -1109,7 +1176,13 @@ function refreshUI(id) {
   if (UI.view === 'library') { const r = $('#libResults'); if (r) r.innerHTML = libResults(); else render(); }
   else render();
   const ovs = document.querySelectorAll('.overlay .mbody[data-detail]'); const body = ovs[ovs.length - 1];
-  if (body && id && body.dataset.detail === id) { const s = byId(id); if (s) body.innerHTML = detailHTML(s); }
+  if (body && id && body.dataset.detail === id) {
+    const s = byId(id); if (!s) return;
+    // conserva abiertas las secciones plegables que la persona había abierto
+    const open = [...body.querySelectorAll('details.dsec[open]')].map(d => d.dataset.k);
+    body.innerHTML = detailHTML(s);
+    open.forEach(k => { const d = body.querySelector(`details.dsec[data-k="${k}"]`); if (d) d.open = true; });
+  }
 }
 
 /* ---------- INICIO ---------- */
@@ -1303,73 +1376,133 @@ function viewSettings() {
 /* ---------- DETALLE ---------- */
 function openDetail(id) {
   const s = byId(id); if (!s) return;
-  const o = openModal(detailHTML(s), 'wide');
+  const o = openModal(detailHTML(s), 'wide sheet');
   o.querySelector('.mbody').dataset.detail = id;
 }
+// Modo de marcado de tomos (se recuerda en este navegador): 'own' = tengo / no tengo, 'read' = leído / no leído.
+const VOLMODE_KEY = 'mangateca:volMode';
+let VOL_MODE = (() => { try { return localStorage.getItem(VOLMODE_KEY) === 'read' ? 'read' : 'own'; } catch { return 'own'; } })();
+const VOL_STATE = ['no lo tengo', 'lo tengo', 'leído'];
+// Formato corto para la cabecera: «Tomo (115x175)» en lugar de toda la descripción.
+const shortFormat = f => String(f || '').split(/\s+(?:rústica|cartoné|tapa|con\s)/i)[0];
 function detailHTML(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), r = readC(s), p = pct(s), miss = missing(s), isLib = s.list === 'library';
   const stars = [1,2,3,4,5].map(i => `<button class="${i <= s.rating ? 'on' : ''}" data-action="rate" data-id="${s.id}" data-v="${i}" aria-label="${i} estrellas">★</button>`).join('');
+  const sub = [s.publisher, s.edition || shortFormat(s.lmFormat)].filter(Boolean).map(esc).join(' · ');
+  const next = s.lmNext ? `<p class="dnext">📅 Próximo en España: nº ${+s.lmNext.n || '?'}${s.lmNext.fecha ? ' · ' + esc(fmtDate(s.lmNext.fecha)) : ' · sin fecha'}</p>` : '';
+  const links = [s.anilistId ? `<a href="https://anilist.co/manga/${+s.anilistId}" target="_blank" rel="noopener">AniList ↗</a>` : '',
+    s.lmId ? `<a href="${LM_WEB}/coleccion.php?id=${+s.lmId}" target="_blank" rel="noopener">Listado Manga ↗</a>` : '',
+    safeUrl(s.link) && !s.link.startsWith(LM_WEB) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">Enlace ↗</a>` : ''].join('');
   return `
-  <div class="dhead">
+  <div class="dtop">
     <div>${coverHTML(s)}</div>
     <div class="dinfo">
-      <div class="chips"><span class="tag" style="--c:${t.c}">${t.e} ${t.l}</span><span class="tag">📰 ${PUB[s.pubStatus]}</span>
-        ${isLib ? `<span class="tag">${COL_E[s.colStatus]} ${COL[s.colStatus]}</span>` : `<span class="tag" style="--c:#ff7eb6">💖 Deseos</span>`}</div>
       <h2>${esc(s.title)}</h2>
-      ${s.altTitle ? `<p class="alt">${esc(s.altTitle)}</p>` : ''}
-      <dl class="facts">
-        ${s.authors ? `<div><dt>Autoría</dt><dd>${esc(s.authors)}</dd></div>` : ''}
-        ${s.publisher || s.edition ? `<div><dt>Editorial</dt><dd>${esc(s.publisher)}${s.edition ? ' · ' + esc(s.edition) : ''}</dd></div>` : ''}
-        ${s.lmFormat ? `<div><dt>Formato</dt><dd>${esc(s.lmFormat)}</dd></div>` : ''}
-        ${s.price ? `<div><dt>Precio/tomo</dt><dd>${money(s.price)}</dd></div>` : ''}
-        ${s.lmNext ? `<div><dt>Próximo en España</dt><dd>nº ${+s.lmNext.n || '?'}${s.lmNext.fecha ? ' · ' + esc(fmtDate(s.lmNext.fecha)) : ' · sin fecha'}</dd></div>` : ''}
-        <div><dt>Añadida</dt><dd>${new Date(s.addedAt).toLocaleDateString('es-ES')}</dd></div>
-      </dl>
-      <div class="stars" title="Tu valoración">${stars}</div>
-      ${s.genres?.length ? `<div class="genres">${s.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
-      <div class="links">${s.anilistId ? `<a href="https://anilist.co/manga/${+s.anilistId}" target="_blank" rel="noopener">AniList ↗</a>` : ''}${s.lmId ? `<a href="${LM_WEB}/coleccion.php?id=${+s.lmId}" target="_blank" rel="noopener">Listado Manga ↗</a>` : ''}${safeUrl(s.link) && !s.link.startsWith(LM_WEB) ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">Enlace ↗</a>` : ''}</div>
+      ${sub ? `<p class="dsub">${sub}</p>` : ''}
+      <div class="chips"><span class="tag" style="--c:${t.c}">${t.e} ${t.l}</span><span class="tag">${PUB[s.pubStatus]}</span>
+        ${isLib ? `<span class="tag">${COL_E[s.colStatus]} ${COL[s.colStatus]}</span>` : `<span class="tag" style="--c:#ff7eb6">💖 Deseos · ${'♥'.repeat(s.priority)}</span>`}</div>
+      ${isLib && T ? `<div class="dprog"><div class="bar"><i style="width:${p}%"></i></div><span><b>${o}/${T}</b> · ${p} % · ${r} leídos</span></div>` : ''}
+      ${!isLib ? `<p class="dnext">${T || '¿?'} tomos · coste estimado ${money(fullCost(s))}</p>` : ''}
+      ${next}
     </div>
   </div>
   ${isLib ? `
-  <div class="dstats">
-    <div class="ring" style="--p:${p}"><span>${p}%</span></div>
-    <div class="mini"><b>${o}/${T}</b><small>tengo</small></div>
-    <div class="mini"><b>${T - o}</b><small>faltan</small></div>
-    <div class="mini"><b>${r}</b><small>leídos</small></div>
-    <div class="mini"><b>${money(spentOn(s))}</b><small>invertido</small></div>
+  <div class="vhead"><h4>Tomos</h4>
+    <div class="vmode" role="radiogroup" aria-label="Qué marcas al tocar un tomo">
+      <button role="radio" aria-checked="${VOL_MODE === 'own'}" class="${VOL_MODE === 'own' ? 'on' : ''}" data-action="volMode" data-v="own" data-id="${s.id}">💗 Tengo</button>
+      <button role="radio" aria-checked="${VOL_MODE === 'read'}" class="${VOL_MODE === 'read' ? 'on' : ''}" data-action="volMode" data-v="read" data-id="${s.id}">✅ Leído</button>
+    </div>
+    <details class="menu"><summary class="btn sm ghost" aria-label="Más acciones de tomos">⋯ Más</summary>
+      <div class="menu-list">
+        <button data-action="bulk" data-mode="owned" data-id="${s.id}">💗 Tengo todos</button>
+        <button data-action="bulk" data-mode="read" data-id="${s.id}">✅ Todos leídos</button>
+        <button data-action="bulk" data-mode="clear" data-id="${s.id}">🧽 Desmarcar todos</button>
+        <button data-action="bulk" data-mode="plus" data-id="${s.id}">＋ Añadir un tomo</button>
+        <button data-action="bulk" data-mode="minus" data-id="${s.id}" ${T ? '' : 'disabled'}>－ Quitar el último tomo</button>
+        <button data-action="bulk" data-mode="range" data-id="${s.id}">🎯 Marcar un rango…</button>
+      </div></details>
   </div>
-  <div class="row between">
-    <label class="toggle">Estado de mi colección: <select class="inline" data-field="colStatus" data-id="${s.id}">${opts(COL, s.colStatus)}</select></label>
-  </div>
-  <h4>Tomos <small class="muted">Toca un tomo: ◻️ no lo tengo → 💗 lo tengo → ✅ leído</small></h4>
-  <div class="vols">${s.vols.map((v, i) => `<button class="vol v${v}" data-action="vol" data-id="${s.id}" data-i="${i}" title="Tomo ${i + 1}: ${['no lo tengo', 'lo tengo', 'leído'][v]}">${i + 1}</button>`).join('')}<button class="vol add" data-action="bulk" data-mode="plus" data-id="${s.id}" title="Añadir un tomo">＋</button></div>
-  <div class="bulk">
-    <button class="btn sm" data-action="bulk" data-mode="owned" data-id="${s.id}">💗 Tengo todos</button>
-    <button class="btn sm" data-action="bulk" data-mode="read" data-id="${s.id}">✅ Todos leídos</button>
-    <button class="btn sm" data-action="bulk" data-mode="range" data-id="${s.id}">🎯 Marcar rango…</button>
-    <button class="btn sm ghost" data-action="bulk" data-mode="clear" data-id="${s.id}">🧽 Limpiar</button>
-    <button class="btn sm ghost" data-action="bulk" data-mode="minus" data-id="${s.id}" ${T ? '' : 'disabled'}>－ Quitar último</button>
-  </div>
+  <p class="hint vhint">${VOL_MODE === 'own' ? 'Toca un tomo para marcar si lo tienes. Arrastra para marcar varios seguidos.' : 'Toca un tomo para marcarlo como leído. Arrastra para marcar varios seguidos.'}</p>
+  <div class="vols" data-vols="${s.id}">${s.vols.map((v, i) => `<button class="vol v${v}" data-action="vol" data-id="${s.id}" data-i="${i}" aria-label="Tomo ${i + 1}: ${VOL_STATE[v]}" title="Tomo ${i + 1}: ${VOL_STATE[v]}">${i + 1}</button>`).join('')}</div>
   ${miss.length ? `<p class="missing">🧩 Te faltan: <b>${ranges(miss)}</b>${hasPrice(s) ? ` · ~${money(missCost(s))}` : ''}</p>`
-    : T ? `<p class="missing ok">🎉 ¡Tienes todos los tomos ${s.pubStatus === 'finished' ? 'de la obra' : 'publicados'}!</p>` : `<p class="missing">Indica cuántos tomos tiene con ＋ o editando la obra.</p>`}
+    : T ? `<p class="missing ok">🎉 ¡Tienes todos los tomos ${s.pubStatus === 'finished' ? 'de la obra' : 'publicados'}!</p>` : `<p class="missing">Aún no hay tomos. Añádelos con «⋯ Más → Añadir un tomo» o editando la obra.</p>`}
   ` : `
-  <div class="dstats">
-    <div class="mini"><b>${T || '¿?'}</b><small>tomos</small></div>
-    <div class="mini"><b>${money(fullCost(s))}</b><small>coste estimado</small></div>
-    <div class="mini prio">${[1,2,3].map(i => `<button class="${i <= s.priority ? 'on' : ''}" data-action="prio" data-id="${s.id}" data-v="${i}" title="${PRIO[i]}">♥</button>`).join('')}<small style="display:block">${PRIO[s.priority]}</small></div>
-  </div>`}
-  <label class="block">📝 Notas<textarea data-field="notes" data-id="${s.id}" rows="3" placeholder="Edición, estado de los tomos, dónde lo compré, extras…">${esc(s.notes)}</textarea></label>
-  ${s.synopsis ? `<details><summary>Sinopsis</summary><p>${esc(s.synopsis)}</p></details>` : ''}
-  <div class="actions">
-    ${s.anilistId ? `<button class="btn" data-action="refresh" data-id="${s.id}">🔄 AniList</button>` : ''}
-    ${s.lmId ? `<button class="btn" data-action="lmRefresh" data-id="${s.id}">🔄 Listado Manga</button>`
-      : `<button class="btn" data-action="lmLink" data-id="${s.id}" title="Trae editorial, formato, precios y tomos de la edición española">🔖 Edición española</button>`}
-    ${isLib ? `<button class="btn" data-action="towish" data-id="${s.id}">💖 Mover a deseos</button>` : ''}
-    <button class="btn ${isLib ? 'primary' : ''}" data-action="edit" data-id="${s.id}">✏️ Editar</button>
-    ${isLib ? '' : `<button class="btn primary" data-action="tolib" data-id="${s.id}">🛍️ ¡Ya lo tengo!</button>`}
-  </div>
-  <p class="dzone"><button class="linkbtn danger" data-action="delete" data-id="${s.id}">Eliminar esta obra</button></p>`;
+  <div class="row" style="margin-top:14px"><span class="muted">Prioridad:</span>
+    <span class="mini prio" style="flex:none;background:none;padding:0">${[1,2,3].map(i => `<button class="${i <= s.priority ? 'on' : ''}" data-action="prio" data-id="${s.id}" data-v="${i}" title="${PRIO[i]}" aria-label="Prioridad: ${PRIO[i]}">♥</button>`).join('')}</span>
+    <span class="muted">${PRIO[s.priority]}</span></div>`}
+  <details class="dsec" data-k="info"><summary>Datos de la obra <small>${esc([s.authors, isLib && spentOn(s) ? money(spentOn(s)) + ' invertido' : ''].filter(Boolean).join(' · '))}</small></summary>
+    ${s.altTitle ? `<p class="alt" style="margin-top:10px">${esc(s.altTitle)}</p>` : ''}
+    <dl class="facts">
+      ${s.authors ? `<div><dt>Autoría</dt><dd>${esc(s.authors)}</dd></div>` : ''}
+      ${s.publisher || s.edition ? `<div><dt>Editorial</dt><dd>${esc(s.publisher)}${s.edition ? ' · ' + esc(s.edition) : ''}</dd></div>` : ''}
+      ${s.lmFormat ? `<div><dt>Formato</dt><dd>${esc(s.lmFormat)}</dd></div>` : ''}
+      ${s.price ? `<div><dt>Precio/tomo</dt><dd>${money(s.price)}</dd></div>` : ''}
+      ${isLib ? `<div><dt>Invertido</dt><dd>${money(spentOn(s))}</dd></div>` : ''}
+      <div><dt>Añadida</dt><dd>${new Date(s.addedAt).toLocaleDateString('es-ES')}</dd></div>
+    </dl>
+    ${isLib ? `<label class="toggle">Estado de mi colección: <select class="inline" data-field="colStatus" data-id="${s.id}">${opts(COL, s.colStatus)}</select></label>` : ''}
+    <div class="row"><span class="muted">Tu valoración:</span><div class="stars">${stars}</div></div>
+    ${s.genres?.length ? `<div class="genres">${s.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
+    ${links ? `<div class="links">${links}</div>` : ''}
+    <div class="row">
+      ${s.anilistId ? `<button class="btn sm" data-action="refresh" data-id="${s.id}">🔄 Actualizar de AniList</button>` : ''}
+      ${s.lmId ? `<button class="btn sm" data-action="lmRefresh" data-id="${s.id}">🔄 Actualizar de Listado Manga</button>`
+        : `<button class="btn sm" data-action="lmLink" data-id="${s.id}" title="Trae editorial, formato, precios y tomos de la edición española">🔖 Vincular edición española</button>`}
+    </div>
+  </details>
+  <details class="dsec" data-k="notes"><summary>📝 Notas <small>${s.notes ? esc(s.notes.slice(0, 40)) + (s.notes.length > 40 ? '…' : '') : 'sin notas'}</small></summary>
+    <textarea data-field="notes" data-id="${s.id}" rows="3" style="margin-top:10px" placeholder="Edición, estado de los tomos, dónde lo compré, extras…">${esc(s.notes)}</textarea></details>
+  ${s.synopsis ? `<details class="dsec" data-k="syn"><summary>Sinopsis</summary><p>${esc(s.synopsis)}</p></details>` : ''}
+  <div class="dactions">
+    <button class="linkbtn danger dz" data-action="delete" data-id="${s.id}">Eliminar</button>
+    ${isLib ? `<button class="btn" data-action="towish" data-id="${s.id}">💖 A deseos</button>` : `<button class="btn" data-action="edit" data-id="${s.id}">✏️ Editar</button>`}
+    ${isLib ? `<button class="btn primary" data-action="edit" data-id="${s.id}">✏️ Editar</button>` : `<button class="btn primary" data-action="tolib" data-id="${s.id}">🛍️ ¡Ya lo tengo!</button>`}
+  </div>`;
 }
+/* ---------- marcar tomos: tocar o arrastrar ---------- */
+// Estado que deja un toque según el modo: en «Tengo» alterna tengo / no tengo; en «Leído» alterna leído / tengo.
+const volTarget = v => VOL_MODE === 'own' ? (v > 0 ? 0 : 1) : (v === 2 ? 1 : 2);
+let VDRAG = null;
+function volPaint(btn, v) {
+  btn.className = 'vol v' + v;
+  const label = `Tomo ${+btn.dataset.i + 1}: ${VOL_STATE[v]}`;
+  btn.title = label; btn.setAttribute('aria-label', label);
+}
+function volDragApply(btn) {
+  const i = +btn.dataset.i;
+  if (VDRAG.done.has(i)) return;
+  VDRAG.done.add(i); VDRAG.s.vols[i] = VDRAG.target; volPaint(btn, VDRAG.target);
+}
+// Con ratón se marca al pulsar. Con el dedo se espera: un toque marca al soltar y un arrastre horizontal marca
+// varios; si el dedo se mueve en vertical, el navegador desplaza la ficha y no se marca nada.
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.vols .vol[data-i]');
+  if (!b || e.button > 0) return;
+  const s = byId(b.dataset.id); if (!s) return;
+  VDRAG = {s, snap: snapshot(s), before: owned(s), target: volTarget(s.vols[+b.dataset.i]), done: new Set(),
+    start: b, x: e.clientX, pending: e.pointerType !== 'mouse'};
+  if (!VDRAG.pending) { e.preventDefault(); volDragApply(b); }
+});
+document.addEventListener('pointermove', e => {
+  if (!VDRAG) return;
+  if (VDRAG.pending) { if (Math.abs(e.clientX - VDRAG.x) < 8) return; VDRAG.pending = false; volDragApply(VDRAG.start); }
+  const b = document.elementFromPoint(e.clientX, e.clientY)?.closest('.vols .vol[data-i]');
+  if (b && b.dataset.id === VDRAG.s.id) volDragApply(b);
+});
+function volDragEnd(e) {
+  if (!VDRAG) return;
+  const d = VDRAG;
+  if (d.pending) { if (e.type === 'pointercancel') { VDRAG = null; return; } volDragApply(d.start); }
+  VDRAG = null;
+  if (!d.done.size) return;
+  const idx = [...d.done].sort((a, b) => a - b).map(i => i + 1);
+  afterVolChange(d.s, d.before, d.snap, idx.length === 1 ? `Tomo ${idx[0]}: ${VOL_STATE[d.target]}` : `Tomos ${ranges(idx)}: ${VOL_STATE[d.target]}`);
+}
+addEventListener('pointerup', volDragEnd);
+addEventListener('pointercancel', volDragEnd);
+// Los menús «⋯ Más» se cierran al tocar fuera.
+document.addEventListener('click', e => { document.querySelectorAll('details.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }); });
+
 // Tras cambiar tomos: celebra si se completa, ajusta el estado y ofrece «Deshacer» con el estado anterior (snap).
 function afterVolChange(s, before, snap = null, msg = '') {
   const T = total(s), o = owned(s);
@@ -1542,60 +1675,109 @@ function openLmLink(s) { // vincula una obra que ya existe con su ficha español
   if (syncOn()) doLmSearch();
 }
 
-function openAdd(list = 'library', tab = 'search') {
+/* ---------- AÑADIR: una sola búsqueda en Listado Manga (edición española) y AniList (edición original) ---------- */
+let ADD_Q = '';
+const normT = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function openAdd(list = 'library', q = '') {
   ADD_LIST = list; LM_TARGET = null;
   closeAll();
   openModal(`
     <h2>${list === 'wishlist' ? '💖 Añadir a deseos' : '✨ Añadir a mi biblioteca'}</h2>
-    <div class="seg"><button class="${tab === 'search' ? 'on' : ''}" data-action="addtab" data-v="search">🔍 AniList</button><button class="${tab === 'lm' ? 'on' : ''}" data-action="addtab" data-v="lm">🔖 Listado Manga</button><button class="${tab === 'manual' ? 'on' : ''}" data-action="addtab" data-v="manual">✍️ A mano</button></div>
-    <div id="addBody">${addTabHTML(tab)}</div>`, 'wide');
-  setTimeout(() => ($('#alQ') || $('#lmQ'))?.focus(), 50);
-}
-function addTabHTML(tab) {
-  return tab === 'search' ? searchHTML() : tab === 'lm' ? lmSearchHTML() : manualIntro();
-}
-function searchHTML() {
-  return `<form id="alForm" class="row">
-      <input id="alQ" type="search" placeholder="Ej: Frieren, Solo Leveling, Mo Dao Zu Shi, Radiant…" style="flex:3 1 220px" required>
-      <select id="alF" style="flex:1 1 130px"><option value="all">Todo</option><option value="manga">Manga / Manhwa / Manhua</option><option value="novel">Novelas ligeras</option></select>
+    <form id="addForm" class="row" role="search" style="margin-top:12px">
+      <input id="addQ" type="search" placeholder="Título de la obra. Ej: Frieren, Solo Leveling, Blacksad…" style="flex:3 1 220px" value="${esc(q)}" required autocomplete="off" aria-label="Título de la obra">
       <button class="btn primary" type="submit">Buscar</button>
     </form>
-    <p class="hint" style="margin-top:8px">💡 AniList cuenta los tomos de la edición original. Si tu edición es distinta (kanzenban, 2 en 1…) puedes cambiarlo al guardar.</p>
-    <div id="alRes"></div>
-    <p class="hint" style="margin-top:14px;text-align:center">¿No la encuentras? (manga europeo, ediciones especiales…) → <a href="#" data-action="manual">añádela a mano ✍️</a></p>`;
+    <div id="addRes"><p class="hint" style="margin-top:10px">Busca a la vez la edición española (Listado Manga) y la original (AniList).</p></div>
+    <p class="hint" style="margin-top:18px;text-align:center">¿No aparece? (manga europeo, ediciones especiales, artbooks…) <a href="#" data-action="manual">Añádela a mano ✍️</a></p>`, 'wide');
+  setTimeout(() => $('#addQ')?.focus(), 50);
+  if (q) doAddSearch();
 }
-function manualIntro() {
-  return `<div class="empty" style="padding:20px"><div class="kao">✍️</div><h3>Entrada manual</h3><p>Perfecto para manga europeo, ediciones especiales, artbooks o cualquier obra que no esté en AniList.</p><button class="btn primary" data-action="manual">Abrir formulario</button></div>`;
+const loadingHTML = txt => `<div class="loading"><span class="spin">🌸</span> ${txt}</div>`;
+function lmResultsHTML() {
+  if (!LM_RESULTS.length) return `<p class="hint">No está en Listado Manga. Prueba con el título con el que se publica en España.</p>`;
+  const have = new Set(DB.series.map(s => s.lmId).filter(Boolean));
+  return `<div class="results">${LM_RESULTS.slice(0, 12).map((r, i) => {
+    const t = TYPES[r.type] || TYPES.manga;
+    return `<button class="res" data-action="lmPick" data-i="${i}">${coverHTML({title:r.title, type:r.type})}<div><b>${esc(r.title)}</b>
+      <small>${t.e} ${t.l} · editorial, precios y tomos en España</small>${have.has(r.id) ? '<em>Ya en tu colección</em>' : ''}</div></button>`;
+  }).join('')}</div>`;
 }
-async function doSearch() {
-  const q = $('#alQ').value.trim(); if (!q) return;
-  const box = $('#alRes');
-  box.innerHTML = `<div class="loading"><span class="spin">🌸</span> Buscando en AniList…</div>`;
-  try {
-    AL_RESULTS = await anilistSearch(q, $('#alF').value);
-    if (!AL_RESULTS.length) { box.innerHTML = `<div class="empty"><div class="kao">(・_・;)</div><p>Sin resultados. Prueba con el título en romaji o inglés, o <a href="#" data-action="manual">añádela a mano</a>.</p></div>`; return; }
-    const have = new Set(DB.series.map(s => s.anilistId).filter(Boolean));
-    box.innerHTML = `<div class="results">${AL_RESULTS.map((m, i) => {
-      const d = {title: mediaTitle(m), type: mediaType(m), cover: m.coverImage?.large};
-      return `<button class="res" data-action="pick" data-i="${i}">${coverHTML(d)}<div><b>${esc(d.title)}</b>
-        <small>${TYPES[d.type].e} ${TYPES[d.type].l} ${flag(m.countryOfOrigin)} · ${m.volumes ? m.volumes + ' tomos' : 'tomos ¿?'} · ${PUB[AL_STATUS[m.status]] || ''}${m.startDate?.year ? ' · ' + m.startDate.year : ''}</small>
-        ${have.has(m.id) ? '<em>Ya en tu colección</em>' : ''}</div></button>`;
-    }).join('')}</div>`;
-  } catch (e) {
-    box.innerHTML = `<div class="empty"><div class="kao">(╥﹏╥)</div><p>${esc(e.message)}</p><p>¿Sin conexión? Puedes <a href="#" data-action="manual">añadirla a mano</a>.</p></div>`;
-  }
+function alResultsHTML() {
+  if (!AL_RESULTS.length) return `<p class="hint">Sin resultados en AniList. Prueba con el título en romaji o en inglés.</p>`;
+  const have = new Set(DB.series.map(s => s.anilistId).filter(Boolean));
+  return `<div class="results">${AL_RESULTS.slice(0, 12).map((m, i) => {
+    const d = {title: mediaTitle(m), type: mediaType(m), cover: m.coverImage?.large};
+    return `<button class="res" data-action="pick" data-i="${i}">${coverHTML(d)}<div><b>${esc(d.title)}</b>
+      <small>${TYPES[d.type].e} ${TYPES[d.type].l} ${flag(m.countryOfOrigin)} · ${m.volumes ? m.volumes + ' tomos' : 'tomos ¿?'} · ${PUB[AL_STATUS[m.status]] || ''}${m.startDate?.year ? ' · ' + m.startDate.year : ''}</small>
+      ${have.has(m.id) ? '<em>Ya en tu colección</em>' : ''}</div></button>`;
+  }).join('')}</div>`;
 }
-
+async function doAddSearch() {
+  const q = $('#addQ').value.trim(); if (!q) return;
+  ADD_Q = q;
+  $('#addRes').innerHTML = `
+    <section class="rgroup"><h4>🔖 Edición española <small class="muted">· Listado Manga</small></h4><div id="lmRes">${syncOn() ? loadingHTML('Buscando en Listado Manga…')
+      : `<p class="hint">Para ver la edición española (editorial, precios y tomos en España), <a href="#" data-nav="settings">conecta la app a Google Drive</a>.</p>`}</div></section>
+    <section class="rgroup"><h4>🌐 Edición original <small class="muted">· AniList</small></h4><div id="alRes">${loadingHTML('Buscando en AniList…')}</div></section>`;
+  const fail = (id, e) => { const b = $(id); if (b) b.innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; };
+  // las dos búsquedas van en paralelo y cada grupo se pinta en cuanto llega
+  if (syncOn()) lmCall('lmBuscar', {q}).then(j => { if (ADD_Q !== q) return; LM_RESULTS = j.results || []; const b = $('#lmRes'); if (b) b.innerHTML = lmResultsHTML(); }).catch(e => fail('#lmRes', e));
+  else LM_RESULTS = [];
+  anilistSearch(q).then(r => { if (ADD_Q !== q) return; AL_RESULTS = r; const b = $('#alRes'); if (b) b.innerHTML = alResultsHTML(); }).catch(e => fail('#alRes', e));
+}
+// Completa una obra de Listado Manga con AniList (géneros, sinopsis, tipo) si encuentra exactamente la misma obra.
+async function enrichWithAniList(d, f) {
+  const names = new Set([lmCleanTitle(f.titulo), ...String(f.tituloOriginal || '').split(/\s*[\/(]\s*/)].map(normT).filter(Boolean));
+  const media = await anilistSearch(lmCleanTitle(f.titulo));
+  const m = media.find(x => [x.title?.romaji, x.title?.english, ...(x.synonyms || [])].some(t => names.has(normT(t))));
+  if (!m) return false;
+  d.anilistId = m.id;
+  if (m.genres?.length) d.genres = m.genres;
+  if (!d.synopsis && m.description) d.synopsis = cleanDesc(m.description);
+  const ty = mediaType(m); if (d.type === 'manga' && ty !== 'otro') d.type = ty;
+  if (!d.cover) d.cover = m.coverImage?.extraLarge || m.coverImage?.large || '';
+  if (!d.authors) d.authors = mediaToDraft(m, d.list).authors;
+  return true;
+}
+// Completa una obra de AniList con su edición española de Listado Manga si hay una coincidencia exacta de título.
+async function enrichWithLM(d, m) {
+  const names = new Set([m.title?.romaji, m.title?.english, ...(m.synonyms || [])].map(normT).filter(Boolean));
+  const res = (await lmCall('lmBuscar', {q: m.title?.english || m.title?.romaji || d.title})).results || [];
+  const r = res.find(x => names.has(normT(lmCleanTitle(x.title))));
+  if (!r) return false;
+  const f = (await lmCall('lmFicha', {id: r.id})).ficha;
+  const es = lmDraft(f, d.list, d.type);
+  Object.assign(d, {publisher: es.publisher, edition: es.edition, price: es.price, pubStatus: es.pubStatus, vols: es.vols,
+    lmId: es.lmId, lmFormat: es.lmFormat, lmPrices: es.lmPrices, lmNext: es.lmNext});
+  return true;
+}
+// Lo que falle al completar con la otra fuente no impide añadir la obra: se sigue con lo que hay.
+const softly = (p, ms = 8000) => Promise.race([p.catch(() => false), new Promise(r => setTimeout(() => r(false), ms))]);
 /* ---------- FORMULARIO ---------- */
+// Formulario en dos pasos: al añadir una obra encontrada se ve un resumen y solo lo mínimo (dónde va y hasta qué
+// tomo tienes); el resto queda en «Más detalles». Al editar, o al añadir a mano, «Más detalles» sale abierto.
 function openForm(draft, isNew) {
   FORM_DRAFT = JSON.parse(JSON.stringify(draft));
   const d = FORM_DRAFT;
   const pubs = [...new Set([...DB.series.map(s => s.publisher).filter(Boolean), ...PUBLISHERS])];
+  const nVols = (d.vols || []).length;
+  const quick = isNew && !d.manual && d.title && nVols > 0; // hay datos suficientes para el paso rápido
+  const source = d.lmId && d.anilistId ? 'Datos de Listado Manga y AniList' : d.lmId ? 'Datos de Listado Manga (edición española)' : d.anilistId ? 'Datos de AniList (edición original)' : '';
+  const prio = `<label class="only-wish">Prioridad<select name="priority">${opts({1:'♥ Algún día', 2:'♥♥ Me apetece', 3:'♥♥♥ ¡Lo necesito!'}, d.priority || 2)}</select></label>`;
   closeAll();
   const o = openModal(`
   <form id="seriesForm" data-list="${d.list}" autocomplete="off">
     <h2>${isNew ? '✨ Nueva obra' : '✏️ Editar obra'}</h2>
     <div class="seg"><label><input type="radio" name="list" value="library" ${d.list === 'library' ? 'checked' : ''}>📚 Mi biblioteca</label><label><input type="radio" name="list" value="wishlist" ${d.list === 'wishlist' ? 'checked' : ''}>💖 Lista de deseos</label></div>
+    ${quick ? `<div class="fsum"><div>${coverHTML(d)}</div><div><h3>${esc(d.title)}</h3>
+      <p>${esc([d.publisher, d.edition || shortFormat(d.lmFormat), nVols + ' tomos', d.price ? money(d.price) + '/tomo' : ''].filter(Boolean).join(' · '))}</p>
+      ${source ? `<p class="hint">${source}</p>` : ''}</div></div>` : ''}
+    ${isNew ? `<div class="fess">
+      <label class="only-lib">Tengo del tomo 1 al…<input type="number" min="0" max="999" name="ownedUpTo" placeholder="0" inputmode="numeric"></label>
+      <label class="only-lib">He leído del 1 al…<input type="number" min="0" max="999" name="readUpTo" placeholder="0" inputmode="numeric"></label>
+      ${prio}
+    </div>` : ''}
+    <details class="more" ${quick ? '' : 'open'}><summary>Más detalles <small class="muted">título, tipo, editorial, nº de tomos, precio, portada…</small></summary>
     <div class="fgrid">
       <div class="fcover">
         <div class="cprev" id="cprev">${coverHTML(d)}</div>
@@ -1612,25 +1794,25 @@ function openForm(draft, isNew) {
         <label>Autoría<input name="authors" value="${esc(d.authors || '')}"></label>
         <label>Editorial<input name="publisher" list="pubList" value="${esc(d.publisher || '')}" placeholder="Norma, Ivrea, Planeta…"><datalist id="pubList">${pubs.map(p => `<option value="${esc(p)}">`).join('')}</datalist></label>
         <label>Edición<input name="edition" value="${esc(d.edition || '')}" placeholder="Normal, Kanzenban, Deluxe, Integral…"></label>
-        <label>Nº de tomos (publicados/previstos)<input type="number" min="0" max="999" name="total" value="${(d.vols || []).length}"></label>
-        ${isNew ? `<label class="only-lib">Tengo del tomo 1 al…<input type="number" min="0" max="999" name="ownedUpTo" placeholder="0"></label>
-        <label class="only-lib">He leído del 1 al…<input type="number" min="0" max="999" name="readUpTo" placeholder="0"></label>` : ''}
-        <label>Precio por tomo (${esc(cur())})<input type="number" min="0" step="0.01" name="price" value="${d.price || ''}" placeholder="8.50"></label>
+        <label>Nº de tomos (publicados/previstos)<input type="number" min="0" max="999" name="total" value="${nVols}" inputmode="numeric"></label>
+        <label>Precio por tomo (${esc(cur())})<input type="number" min="0" step="0.01" name="price" value="${d.price || ''}" placeholder="8.50" inputmode="decimal"></label>
         <label class="only-lib">Estado de mi colección<select name="colStatus">${opts(COL, d.colStatus || 'collecting')}</select></label>
-        <label class="only-wish">Prioridad<select name="priority">${opts({1:'♥ Algún día', 2:'♥♥ Me apetece', 3:'♥♥♥ ¡Lo necesito!'}, d.priority || 2)}</select></label>
+        ${isNew ? '' : prio}
         <label class="full">Enlace (tienda, web de la editorial…)<input name="link" type="url" value="${esc(d.link || '')}" placeholder="https://"></label>
         ${d.anilistId || d.lmId ? `<label class="full check"><input type="checkbox" name="syncVolumes" ${d.syncVolumes !== false ? 'checked' : ''}> Sincronizar nº de tomos con ${d.lmId ? 'Listado Manga' : 'AniList'} (desmárcalo si tu edición tiene distinto nº de tomos)</label>` : ''}
         <label class="full">Notas<textarea name="notes" rows="2">${esc(d.notes || '')}</textarea></label>
       </div>
     </div>
-    <div class="actions"><button type="button" class="btn" data-action="${isNew ? 'backAdd' : 'cancelEdit'}">${isNew ? '← Volver' : 'Cancelar'}</button><button class="btn primary" type="submit">💾 Guardar</button></div>
+    </details>
+    <div class="actions"><button type="button" class="btn" data-action="${isNew ? 'backAdd' : 'cancelEdit'}">${isNew ? '← Volver' : 'Cancelar'}</button><button class="btn primary" type="submit">💾 ${isNew ? (d.list === 'wishlist' ? 'Añadir a deseos' : 'Añadir a mi biblioteca') : 'Guardar'}</button></div>
   </form>`, 'wide');
-  o.querySelector('[name=title]').focus();
+  (quick ? o.querySelector(d.list === 'wishlist' ? '[name=priority]' : '[name=ownedUpTo]') : o.querySelector('[name=title]'))?.focus();
 }
 async function saveForm(f) {
   const fd = new FormData(f);
   const g = k => (fd.get(k) || '').toString().trim();
   const d = FORM_DRAFT, isNew = !d.id;
+  delete d.manual; // marca interna del formulario, no se guarda
   const T = Math.max(0, Math.min(999, parseInt(g('total')) || 0));
   Object.assign(d, {
     list: g('list') || 'library', title: g('title'), altTitle: g('altTitle'), type: g('type'), pubStatus: g('pubStatus'),
@@ -1742,7 +1924,6 @@ document.addEventListener('click', async e => {
     case 'close': closeModal(); break;
     case 'theme': DB.settings.theme = effectiveTheme() === 'dark' ? 'light' : 'dark'; DB.settings.themeChosen = true; save(); applyTheme(); if (UI.view === 'settings') render(); break;
     case 'add': openAdd(a.dataset.list || (UI.view === 'wishlist' ? 'wishlist' : 'library')); break;
-    case 'addtab': $('#addBody').innerHTML = addTabHTML(a.dataset.v); a.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === a)); ($('#alQ') || $('#lmQ'))?.focus(); break;
     case 'lmPick': {
       const r = LM_RESULTS[+a.dataset.i]; if (!r) return;
       a.disabled = true; a.querySelector('small').innerHTML = '<span class="spin">🌸</span> Cargando la ficha…';
@@ -1752,7 +1933,12 @@ document.addEventListener('click', async e => {
         if (target) {
           const ch = applyLM(target, f); save(); closeAll(); render(); openDetail(target.id);
           toast('🔖 ' + (ch.length ? ch.join(', ') : 'Ya estaba al día') + ' ' + kao());
-        } else openForm(lmDraft(f, ADD_LIST, r.type), true);
+        } else {
+          a.querySelector('small').innerHTML = '<span class="spin">🌸</span> Completando con AniList…';
+          const d = lmDraft(f, ADD_LIST, r.type);
+          await softly(enrichWithAniList(d, f));
+          if ($('#addRes')) openForm(d, true); // si se cerró el diálogo mientras tanto, no se abre nada
+        }
       } catch (err) { toast(err.message, 'err'); a.disabled = false; a.querySelector('small').textContent = '⚠️ No se pudo cargar. Vuelve a intentarlo.'; }
       break;
     }
@@ -1767,18 +1953,31 @@ document.addEventListener('click', async e => {
       }
       save(); toast(`🔖 ${n} obra${n === 1 ? '' : 's'} con cambios${fail ? ` · ${fail} con error` : ''} ${kao()}`); render(); break;
     }
-    case 'manual': openForm({list: ADD_LIST, type: 'europeo', vols: [], pubStatus: 'ongoing', colStatus: 'collecting', priority: 2}, true); break;
-    case 'pick': openForm(mediaToDraft(AL_RESULTS[+a.dataset.i], ADD_LIST), true); break;
-    case 'backAdd': openAdd(ADD_LIST, FORM_DRAFT?.lmId ? 'lm' : FORM_DRAFT?.anilistId ? 'search' : 'manual'); break;
+    case 'manual': openForm({list: ADD_LIST, title: $('#addQ')?.value.trim() || '', type: 'europeo', vols: [], pubStatus: 'ongoing', colStatus: 'collecting', priority: 2, manual: true}, true); break;
+    case 'pick': {
+      const m = AL_RESULTS[+a.dataset.i]; if (!m) return;
+      const d = mediaToDraft(m, ADD_LIST);
+      if (syncOn()) {
+        a.disabled = true; a.querySelector('small').innerHTML = '<span class="spin">🌸</span> Buscando la edición española…';
+        if (await softly(enrichWithLM(d, m), 12000)) toast(`🔖 Edición española: ${d.publisher || 'encontrada'}`);
+        if (!$('#addRes')) return;
+      }
+      openForm(d, true); break;
+    }
+    case 'backAdd': openAdd(ADD_LIST, ADD_Q); break;
     case 'cancelEdit': closeAll(); if (FORM_DRAFT?.id) openDetail(FORM_DRAFT.id); break;
     case 'clearCover': setFormCover(''); $('#seriesForm').coverUrl.value = ''; break;
     case 'ftype': UI.type = a.dataset.v; render(); break;
     case 'layout': UI.layout = a.dataset.v; render(); break;
     case 'vol': {
+      // Ratón y dedo los gestionan pointerdown/pointerup; aquí solo llega el teclado (Intro o espacio: detail = 0).
+      if (e.detail > 0) break;
       const i = +a.dataset.i, before = owned(s), snap = snapshot(s);
-      s.vols[i] = (s.vols[i] + 1) % 3;
-      afterVolChange(s, before, snap, `Tomo ${i + 1}: ${['no lo tengo', 'lo tengo', 'leído'][s.vols[i]]}`); break;
+      s.vols[i] = volTarget(s.vols[i]);
+      afterVolChange(s, before, snap, `Tomo ${i + 1}: ${VOL_STATE[s.vols[i]]}`);
+      $(`.vols [data-i="${i}"]`)?.focus(); break;
     }
+    case 'volMode': VOL_MODE = a.dataset.v; try { localStorage.setItem(VOLMODE_KEY, VOL_MODE); } catch {} refreshUI(id); break;
     case 'bulk': {
       const before = owned(s), m = a.dataset.mode, snap = snapshot(s);
       const msgs = {owned:'💗 Todos marcados como «lo tengo»', read:'✅ Todos marcados como leídos', clear:'🧽 Tomos desmarcados', plus:'＋ Tomo añadido', minus:'－ Último tomo quitado'};
@@ -1862,7 +2061,7 @@ function rangeDialog(s) {
 
 document.addEventListener('submit', e => {
   if (e.target.id === 'seriesForm') { e.preventDefault(); saveForm(e.target); }
-  if (e.target.id === 'alForm') { e.preventDefault(); doSearch(); }
+  if (e.target.id === 'addForm') { e.preventDefault(); doAddSearch(); }
   if (e.target.id === 'lmForm') { e.preventDefault(); doLmSearch(); }
 });
 let notesTimer;
@@ -1878,7 +2077,11 @@ document.addEventListener('change', async e => {
   if (t.dataset.filter) { UI[t.dataset.filter] = t.type === 'checkbox' ? t.checked : t.value; $('#libResults').innerHTML = libResults(); }
   if (t.dataset.field === 'colStatus') { const s = byId(t.dataset.id); s.colStatus = t.value; touch(s); refreshUI(s.id); }
   if (t.dataset.setting) { DB.settings[t.dataset.setting] = t.value; if (t.dataset.setting === 'theme') DB.settings.themeChosen = true; else DB.settingsAt = Date.now(); save(); applyTheme(); }
-  if (t.name === 'list' && $('#seriesForm')) $('#seriesForm').dataset.list = t.value;
+  if (t.name === 'list' && $('#seriesForm')) {
+    $('#seriesForm').dataset.list = t.value;
+    const sub = $('#seriesForm [type=submit]');
+    if (sub && !FORM_DRAFT.id) sub.textContent = t.value === 'wishlist' ? '💾 Añadir a deseos' : '💾 Añadir a mi biblioteca';
+  }
   if (t.name === 'type' && $('#seriesForm') && !FORM_DRAFT.cover) $('#cprev').innerHTML = coverHTML({title: $('#seriesForm').title.value, type: t.value});
   if (t.id === 'coverFile' && t.files[0]) { try { setFormCover(await resizeImage(t.files[0])); $('#seriesForm').coverUrl.value = ''; } catch { toast('No se pudo leer la imagen', 'err'); } }
   if (t.id === 'importFile' && t.files[0]) { await importJson(t.files[0]); t.value = ''; }
