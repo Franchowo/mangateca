@@ -951,7 +951,7 @@ function lmBuscar_(q) {
 
 function lmFicha_(id) {
   if (!(id > 0)) throw new Error('Ficha de Listado Manga no válida.');
-  const cache = CacheService.getScriptCache(), clave = 'lmf_' + id;
+  const cache = CacheService.getScriptCache(), clave = 'lmf2_' + id;
   const c = cache.get(clave);
   if (c) { try { return JSON.parse(c); } catch (e) {} }
   const r = UrlFetchApp.fetch(LM_WEB + '/coleccion.php?id=' + id, LM_OPCIONES);
@@ -1008,6 +1008,8 @@ function lmAnalizar_(html, id) {
     numerosEs: numeros(campos['números en castellano']),
     tomos: tomos(sec(t => t === 'Números editados')),
     especiales: tomos(sec(t => /^Números editados \(/.test(t))),
+    // anunciados por la editorial, a menudo ya con fecha de salida
+    enPreparacion: tomos(sec(t => t === 'Números en preparación')),
     noEditados: tomos(sec(t => t === 'Números no editados')),
     sinopsis: txtSinopsis,
   };
@@ -2270,22 +2272,23 @@ async function lmCall(action, data = {}) {
   return j;
 }
 const lmStatus = f => { const e = (f.numerosEs?.estado || '').toLowerCase(); return /abierta|curso/.test(e) ? 'ongoing' : /complet|finaliz/.test(e) ? 'finished' : /cancel|interrump|abandon/.test(e) ? 'cancelled' : 'unknown'; };
-const lmTotal = f => Math.max(+f.numerosEs?.n || 0, f.tomos.length + f.noEditados.length);
+const lmPrep = f => f.enPreparacion || []; // fichas de servidores antiguos no lo traen
+const lmTotal = f => Math.max(+f.numerosEs?.n || 0, f.tomos.length + lmPrep(f).length + f.noEditados.length);
 function lmPrices(f) { const p = []; f.tomos.forEach(t => { if (t.n && t.precio) p[t.n - 1] = t.precio; }); return Array.from(p, x => x || 0); }
 function lmMainPrice(f) { // el precio más repetido (el último publicado si hay empate)
   const c = {}; let best = 0;
   f.tomos.forEach(t => { if (!t.precio) return; c[t.precio] = (c[t.precio] || 0) + 1; if (!best || c[t.precio] >= c[best]) best = t.precio; });
   return best;
 }
+// Próximos tomos: primero los que tienen fecha (editados con fecha futura y «Números en preparación»),
+// por fecha; después los anunciados sin fecha y, al final, los «no editados».
 function lmUpcoming(f) {
-  const hoy = today();
-  return [...f.tomos.filter(t => t.fecha && t.fecha > hoy), ...f.noEditados]
-    .filter(t => t.n).map(t => ({n: t.n, fecha: t.fecha || ''})).slice(0, 12);
+  const hoy = today(), vistos = new Set();
+  const conFecha = [...f.tomos, ...lmPrep(f)].filter(t => t.fecha && t.fecha > hoy).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.n - b.n);
+  return [...conFecha, ...lmPrep(f).filter(t => !t.fecha), ...f.noEditados]
+    .filter(t => t.n && !vistos.has(t.n) && vistos.add(t.n)).map(t => ({n: t.n, fecha: t.fecha || ''})).slice(0, 12);
 }
-function lmNext(f) {
-  const t = f.tomos.find(t => t.fecha && t.fecha > today()) || f.noEditados[0];
-  return t ? {n: t.n, fecha: t.fecha || ''} : null;
-}
+function lmNext(f) { return lmUpcoming(f)[0] || null; }
 function lmEdition(title) { const m = String(title).match(/\(([^)]*)\)\s*$/); return m && !/^(castellano|catal[aà]n?|tomos)$/i.test(m[1]) ? m[1] : ''; }
 function lmCleanTitle(title) { return String(title).replace(/\s*\((castellano|tomos)\)\s*$/i, ''); }
 function lmDraft(f, list, type) {

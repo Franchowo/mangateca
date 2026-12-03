@@ -365,7 +365,7 @@ function lmBuscar_(q) {
 
 function lmFicha_(id) {
   if (!(id > 0)) throw new Error('Ficha de Listado Manga no válida.');
-  const cache = CacheService.getScriptCache(), clave = 'lmf_' + id;
+  const cache = CacheService.getScriptCache(), clave = 'lmf2_' + id;
   const c = cache.get(clave);
   if (c) { try { return JSON.parse(c); } catch (e) {} }
   const r = UrlFetchApp.fetch(LM_WEB + '/coleccion.php?id=' + id, LM_OPCIONES);
@@ -422,6 +422,8 @@ function lmAnalizar_(html, id) {
     numerosEs: numeros(campos['números en castellano']),
     tomos: tomos(sec(t => t === 'Números editados')),
     especiales: tomos(sec(t => /^Números editados \(/.test(t))),
+    // anunciados por la editorial, a menudo ya con fecha de salida
+    enPreparacion: tomos(sec(t => t === 'Números en preparación')),
     noEditados: tomos(sec(t => t === 'Números no editados')),
     sinopsis: txtSinopsis,
   };
