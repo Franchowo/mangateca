@@ -245,6 +245,8 @@ h4 small{font-family:Nunito}
 .vol.v1{background:var(--pink-soft);border:2px solid var(--pink2);color:var(--text)}
 .vol.v2{background:var(--grad-strong);border:2px solid transparent;color:#fff}
 .vol.v2::after{content:"✓";position:absolute;top:1px;right:4px;font-size:.65rem}
+.vol.hl{outline:3px solid var(--accent-ink);outline-offset:3px;animation:volhl 1s ease-in-out 3}
+@keyframes volhl{50%{transform:scale(1.12)}}
 .vol.add{border-style:dashed;color:var(--accent-ink);font-size:var(--fs-4)}
 .bulk{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .missing{margin:14px 0 0;padding:10px 14px;border-radius:14px;background:var(--violet-soft);font-weight:700}
@@ -359,6 +361,7 @@ h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .acts h3{font-size:var(--fs-3)}
 .arow{display:flex;align-items:center;gap:8px}
 .arow .mrow{flex:1;min-width:0}
+.readall{display:flex;flex-direction:column;gap:4px;margin-top:12px}
 /* en una rejilla, un título largo sin cortar no debe ensanchar la columna (y con ella la página) */
 .acts>*,.dash>*,.setgrid>*,.results>*,.grid>*,.stats>*{min-width:0}
 .arow .btn{flex:none}
@@ -1516,9 +1519,8 @@ function viewHome() {
   const pubs = Object.entries(L.reduce((m, s) => { if (s.publisher) m[s.publisher] = (m[s.publisher] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const maxPub = pubs[0]?.[1] || 1;
   const mrow = (s, sub) => `<div class="mrow" data-open="${s.id}">${coverHTML(s)}<div class="mi"><b>${esc(s.title)}</b><small>${sub}</small></div></div>`;
-  const arow = (s, sub, btn) => `<div class="arow"><div class="mrow" data-open="${s.id}">${coverHTML(s)}<div class="mi"><b>${esc(s.title)}</b><small>${sub}</small></div></div>${btn}</div>`;
+  const arow = (s, sub, btn, go = '') => `<div class="arow"><div class="mrow" data-open="${s.id}" ${go}>${coverHTML(s)}<div class="mi"><b>${esc(s.title)}</b><small>${sub}</small></div></div>${btn}</div>`;
   const R = readingList(), B = buyingList(), U = upcomingList();
-  const more = (n, nav, label) => n > 3 ? `<button class="linkbtn more" data-nav="${nav}">${label} (${n}) →</button>` : '';
   return `
   <section class="hero">
     <div><h1>¡Hola${name}! ${kao()}</h1><p>Tienes <b>${vols}</b> tomos en tu estantería${tot ? ` y tu colección está al <b>${Math.round(vols / tot * 100)}%</b>` : ''}.</p></div>
@@ -1527,15 +1529,17 @@ function viewHome() {
   <div class="acts">
     <div class="card-box"><h3>${ic('book')} Sigue leyendo</h3>
       ${R.length ? R.slice(0, 3).map(s => arow(s, `Siguiente: tomo ${nextToRead(s) + 1} · ${s.vols.filter(v => v === 1).length} sin leer`,
-        `<button class="btn sm primary" data-action="readNext" data-id="${s.id}" aria-label="Marcar el tomo ${nextToRead(s) + 1} de ${esc(s.title)} como leído">${ic('book')} Leído</button>`)).join('')
+        `<button class="btn sm primary" data-action="readNext" data-id="${s.id}" aria-label="Marcar el tomo ${nextToRead(s) + 1} de ${esc(s.title)} como leído">${ic('book')} Leído</button>`,
+        `data-vol="${nextToRead(s)}" data-mode="read"`)).join('')
         : `<p class="muted">Lo tienes todo leído. (≧◡≦)</p>`}
-      ${R.length > 3 ? `<button class="linkbtn more" data-action="libSort" data-v="unread">Ver todas (${R.length}) →</button>` : ''}
+      ${R.length > 3 ? `<button class="linkbtn more" data-action="readingAll">Ver todas (${R.length}) →</button>` : ''}
     </div>
     <div class="card-box"><h3>${ic('cart')} Para comprar</h3>
       ${B.length ? B.slice(0, 3).map(s => { const i = nextToBuy(s); return arow(s, `Tomo ${i + 1}${volPrice(s, i) ? ' · ' + money(volPrice(s, i)) : ''} · faltan ${missing(s).length}`,
-        `<button class="btn sm primary" data-action="buyNext" data-id="${s.id}" aria-label="Ya tengo el tomo ${i + 1} de ${esc(s.title)}">${ic('check')} Lo tengo</button>`); }).join('')
+        `<button class="btn sm primary" data-action="buyNext" data-id="${s.id}" aria-label="Ya tengo el tomo ${i + 1} de ${esc(s.title)}">${ic('check')} Lo tengo</button>`,
+        `data-vol="${i}" data-mode="own"`); }).join('')
         : `<p class="muted">No te falta ningún tomo de las colecciones en curso. ✨</p>`}
-      ${more(B.length, 'wishlist', 'Ver la lista de la compra')}
+      ${B.length > 3 ? `<button class="linkbtn more" data-action="gapsAll">Ver todos los tomos que faltan (${B.length}) →</button>` : ''}
     </div>
     <div class="card-box"><h3>${ic('calendar')} Próximas novedades</h3>
       ${U.length ? U.slice(0, 3).map(s => mrow(s, `nº ${+s.lmNext.n || '?'} · ${s.lmNext.fecha ? esc(fmtDate(s.lmNext.fecha)) : 'sin fecha'}${s.list === 'wishlist' ? ' · 💖 deseo' : ''}`)).join('')
@@ -1713,8 +1717,8 @@ function viewWishlist() {
     <button role="tab" aria-selected="${tab === 'start'}" class="${tab === 'start' ? 'on' : ''}" data-action="wtab" data-v="start">${ic('sparkles')} Por empezar · ${W.length}${costW ? ' · ~' + money(costW) : ''}</button>
   </div>
   ${tab === 'gaps' ? (G.length ? `<div class="list">${G.map(s => { const m = missing(s); return `
-    <div class="gap"><div data-open="${s.id}">${coverHTML(s)}</div>
-      <div><b data-open="${s.id}">${esc(s.title)}</b><small>Faltan ${m.length}: ${ranges(m)}${hasPrice(s) ? ' · ~' + money(missCost(s)) : ''}${s.colStatus === 'paused' ? ' · ⏸️ en pausa' : ''}</small><div class="bar"><i style="width:${pct(s)}%"></i></div></div>
+    <div class="gap"><div data-open="${s.id}" data-vol="${m[0] - 1}" data-mode="own">${coverHTML(s)}</div>
+      <div><b data-open="${s.id}" data-vol="${m[0] - 1}" data-mode="own">${esc(s.title)}</b><small>Faltan ${m.length}: ${ranges(m)}${hasPrice(s) ? ' · ~' + money(missCost(s)) : ''}${s.colStatus === 'paused' ? ' · ⏸️ en pausa' : ''}</small><div class="bar"><i style="width:${pct(s)}%"></i></div></div>
       <button class="btn sm primary" data-action="buyNext" data-id="${s.id}">${ic('check')} Tengo el ${m[0]}</button></div>`; }).join('')}</div>`
     : `<div class="card-box empty"><div class="kao">ヾ(＾∇＾)</div><h3>¡No te falta ningún tomo!</h3></div>`)
   : (W.length ? `<div class="grid">${W.map(card).join('')}</div>`
@@ -2021,10 +2025,23 @@ async function shareSet(what) {
 }
 
 /* ---------- DETALLE ---------- */
-function openDetail(id) {
+// vol: tomo (índice) que se resalta al abrir; mode: 'own' o 'read', para que tocarlo haga lo esperado
+function openDetail(id, vol = null, mode = null) {
   const s = byId(id); if (!s) return;
+  if (mode === 'own' || mode === 'read') VOL_MODE = mode;
   const o = openModal(detailHTML(s), 'wide sheet');
   o.querySelector('.mbody').dataset.detail = id;
+  const b = vol != null && vol !== '' ? o.querySelector(`.vols [data-i="${+vol}"]`) : null;
+  if (b) { b.classList.add('hl'); setTimeout(() => { b.scrollIntoView({block:'center', behavior:'smooth'}); b.focus({preventScroll:true}); }, 250); }
+}
+// «Sigue leyendo → Ver todas»: todas las obras con tomos sin leer, cada una con su siguiente tomo
+function readingDialog() {
+  const R = readingList();
+  openModal(`<h2>${ic('book')} Sigue leyendo</h2><p class="hint">Toca una obra para abrirla en el siguiente tomo que te toca.</p>
+    ${R.length ? `<div class="readall">${R.map(s => { const i = nextToRead(s), n = s.vols.filter(v => v === 1).length;
+      return `<div class="arow"><div class="mrow" data-open="${s.id}" data-vol="${i}" data-mode="read">${coverHTML(s)}<div class="mi"><b>${esc(s.title)}</b><small>Siguiente: tomo ${i + 1} · ${n} sin leer · ${readC(s)}/${owned(s)} leídos</small></div></div>
+        <button class="btn sm primary" data-action="readNext" data-id="${s.id}" data-again="reading" aria-label="Marcar el tomo ${i + 1} de ${esc(s.title)} como leído">${ic('book')} Leído</button></div>`; }).join('')}</div>`
+      : `<p class="muted" style="margin-top:14px">Lo tienes todo leído. (≧◡≦)</p>`}`);
 }
 // Modo de marcado de tomos (se recuerda en este navegador): 'own' = tengo / no tengo, 'read' = leído / no leído.
 const VOLMODE_KEY = 'mangateca:volMode';
@@ -2577,7 +2594,7 @@ document.addEventListener('click', async e => {
   const a = e.target.closest('[data-action]');
   if (!a) {
     const op = e.target.closest('[data-open]');
-    if (op) { closeAll(); openDetail(op.dataset.open); }
+    if (op) { closeAll(); openDetail(op.dataset.open, op.dataset.vol, op.dataset.mode); }
     return;
   }
   const act = a.dataset.action, id = a.dataset.id, s = id ? byId(id) : null;
@@ -2650,7 +2667,10 @@ document.addEventListener('click', async e => {
     case 'shareSet': try { a.disabled = true; await shareSet(a.dataset.v); } catch (err) { toast(err.message, 'err'); a.disabled = false; } break;
     case 'shareCopy': try { await navigator.clipboard.writeText(shareURL()); toast('Enlace copiado'); } catch { toast('No se pudo copiar: selecciona el enlace y cópialo', 'err'); } break;
     case 'shareNative': try { await navigator.share({title: 'Mi colección de manga', url: shareURL()}); } catch {} break;
-    case 'readNext': { const i = s.vols.indexOf(1); if (i < 0) return; const before = owned(s), snap = snapshot(s); s.vols[i] = 2; afterVolChange(s, before, snap, `✅ Tomo ${i + 1} de «${s.title}» leído`); break; }
+    case 'readNext': { const i = s.vols.indexOf(1); if (i < 0) return; const before = owned(s), snap = snapshot(s); s.vols[i] = 2; afterVolChange(s, before, snap, `✅ Tomo ${i + 1} de «${s.title}» leído`);
+      if (a.dataset.again === 'reading') { closeModal(); readingDialog(); } break; }
+    case 'readingAll': readingDialog(); break;
+    case 'gapsAll': UI.wtab = 'gaps'; saveUIPrefs(); setView('wishlist'); break;
     case 'wtab': UI.wtab = a.dataset.v; saveUIPrefs(); render(); break;
     case 'shopList': shopDialog(); break;
     case 'shopClear': try { localStorage.removeItem(SHOP_KEY); } catch {} document.querySelectorAll('[data-shop]').forEach(c => c.checked = false); break;
