@@ -1798,6 +1798,7 @@ function viewSettings() {
     <div class="card-box"><h3>${ic('bookmark')} Listado Manga · edición española</h3>
       <p>Actualiza editorial, precios, tomos publicados en España y próximas fechas de las ${lm} obras vinculadas a <a href="${LM_WEB}" target="_blank" rel="noopener">listadomanga.es</a>. Para vincular una obra, ábrela y ve a «Datos de la obra → Vincular edición española».${syncOn() ? '' : ' Necesita la conexión con Google Drive.'}</p>
       <div class="row"><button class="btn" data-action="lmRefreshAll" ${lm && syncOn() ? '' : 'disabled'}>${ic('refresh')} Actualizar todas</button></div>
+      <p class="hint">Se actualizan solas una vez al día al abrir la app.${lmAutoAt() ? ` Última vez: ${esc(new Date(lmAutoAt()).toLocaleString('es-ES', {dateStyle:'medium', timeStyle:'short'}))}.` : ''}</p>
     </div>
     <div class="card-box"><h3>${ic('globe')} AniList · edición original</h3>
       <p>Actualiza portada, estado de publicación y nº de tomos de las ${al} obras vinculadas a AniList (respeta las que tengan la sincronización de tomos desactivada).</p>
@@ -2263,6 +2264,33 @@ function fmtDate(d) { // '2026-12-04' → '4 dic 2026'; '2026-12' → 'dic 2026'
   return m ? `${m[3] ? +m[3] + ' ' : ''}${MESES_CORTOS[+m[2] - 1]} ${m[1]}` : '';
 }
 const LM_TIMEOUT_MS = 30000;
+// Actualiza con Listado Manga todas las obras vinculadas. onProgress(hechas, total, errores).
+const LM_AUTO_KEY = 'mangateca:lmAutoAt', LM_AUTO_EVERY = 20 * 3600 * 1000; // una vez al día (con margen)
+const LM_AUTO = {busy: false};
+const lmAutoAt = () => { try { return +localStorage.getItem(LM_AUTO_KEY) || 0; } catch { return 0; } };
+async function lmRefreshAll(onProgress = () => {}) {
+  const ss = DB.series.filter(x => x.lmId);
+  let n = 0, done = 0, fail = 0, stop = false;
+  LM_AUTO.busy = true;
+  try {
+    for (const x of ss) {
+      onProgress(++done, ss.length, fail);
+      try { const f = (await lmCall('lmFicha', {id:x.lmId})).ficha; if (applyLM(x, f).length) n++; }
+      catch (err) { fail++; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); stop = true; break; } }
+    }
+    if (!stop) try { localStorage.setItem(LM_AUTO_KEY, Date.now()); } catch {}
+    save();
+  } finally { LM_AUTO.busy = false; }
+  return {n, fail, stop};
+}
+// Al abrir la app (o volver a ella) se actualiza sola si hace más de un día; en segundo plano y sin molestar.
+async function lmAutoRefresh() {
+  if (LM_AUTO.busy || !syncOn() || !navigator.onLine || Date.now() - lmAutoAt() < LM_AUTO_EVERY) return;
+  if (!DB.series.some(x => x.lmId)) return;
+  const r = await lmRefreshAll();
+  if (r.n) { refreshUI(); toast(`🔖 Listado Manga al día: ${r.n} obra${r.n === 1 ? '' : 's'} con novedades`); }
+  else if (UI.view === 'settings') render();
+}
 async function lmCall(action, data = {}) {
   if (!syncOn()) throw new Error('Para usar Listado Manga conecta antes Google Drive en ⚙️ Ajustes: la búsqueda pasa por tu servidor de Apps Script.');
   if (!navigator.onLine) throw new Error('Sin conexión a internet.');
@@ -2640,13 +2668,10 @@ document.addEventListener('click', async e => {
     case 'lmLink': openLmLink(s); break;
     case 'lmRefresh': try { a.disabled = true; a.innerHTML = '<span class="spin">🌸</span>'; const f = (await lmCall('lmFicha', {id:s.lmId})).ficha; const ch = applyLM(s, f); save(); refreshUI(id); toast(ch.length ? '🔖 Actualizado: ' + ch.join(', ') : '✨ Ya estaba al día'); } catch (err) { toast(err.message, 'err'); refreshUI(id); } break;
     case 'lmRefreshAll': {
-      const ss = DB.series.filter(x => x.lmId); a.disabled = true;
-      let n = 0, done = 0, fail = 0;
-      for (const x of ss) {
-        a.innerHTML = `<span class="spin">🌸</span> ${++done}/${ss.length}…${fail ? ` · ${fail} con error` : ''}`;
-        try { const f = (await lmCall('lmFicha', {id:x.lmId})).ficha; if (applyLM(x, f).length) n++; } catch (err) { fail++; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); break; } }
-      }
-      save(); toast(`🔖 ${n} obra${n === 1 ? '' : 's'} con cambios${fail ? ` · ${fail} con error` : ''} ${kao()}`); render(); break;
+      if (LM_AUTO.busy) return toast('Ya se está actualizando con Listado Manga… 🌸');
+      a.disabled = true;
+      const r = await lmRefreshAll((done, all, fail) => { a.innerHTML = `<span class="spin">🌸</span> ${done}/${all}…${fail ? ` · ${fail} con error` : ''}`; });
+      toast(`🔖 ${r.n} obra${r.n === 1 ? '' : 's'} con cambios${r.fail ? ` · ${r.fail} con error` : ''} ${kao()}`); render(); break;
     }
     case 'manual': openForm({list: ADD_LIST, title: $('#addQ')?.value.trim() || '', type: 'europeo', vols: [], pubStatus: 'ongoing', colStatus: 'collecting', priority: 2, manual: true}, true); break;
     case 'pick': {
@@ -2906,6 +2931,7 @@ async function submitLock() {
     m.textContent = '';
     toast('☁️ ¡Hola de nuevo! Trayendo tu colección… ' + kao());
     if (await runSync()) render();
+    setTimeout(lmAutoRefresh, 3000);
     return;
   }
   if (r === 'denied') {
@@ -2931,10 +2957,10 @@ DB = load();
 applyTheme();
 render();
 setSyncStatus(SYNC.status);
-if (syncOn()) runSync(); else showLock();
+if (syncOn()) runSync().finally(() => setTimeout(lmAutoRefresh, 3000)); else showLock();
 document.addEventListener('visibilitychange', () => {
   if (!syncOn()) return;
-  if (document.visibilityState === 'visible' && Date.now() - (SYNC.last || 0) > 30000) runSync();
+  if (document.visibilityState === 'visible' && Date.now() - (SYNC.last || 0) > 30000) runSync().finally(() => setTimeout(lmAutoRefresh, 3000));
   if (document.visibilityState === 'hidden' && syncDirty) navigator.sendBeacon?.(SYNC.url, new Blob([syncPayload()], {type:'text/plain'}));
 });
 window.addEventListener('online', () => syncOn() && runSync());
