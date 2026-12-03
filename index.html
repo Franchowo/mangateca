@@ -161,6 +161,10 @@ label{font-weight:700;font-size:var(--fs-2);display:flex;flex-direction:column;g
 .cb{padding:9px 4px 3px}
 .cb h3{font-size:var(--fs-3);margin:0 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb .meta{margin:6px 0 0;color:var(--muted);font-weight:700;font-size:var(--fs-1)}
+.rate{color:var(--star);letter-spacing:1px;white-space:nowrap;line-height:1}
+.rate i{font-style:normal;color:var(--line)}
+.cb .rate{display:block;margin-top:4px;font-size:var(--fs-2)}
+.lrow b .rate{font-size:.85em;margin-left:6px}
 .list{display:flex;flex-direction:column;gap:10px}
 .lrow{display:grid;grid-template-columns:52px 1fr minmax(120px,220px);gap:14px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:8px 14px 8px 8px;cursor:pointer;box-shadow:var(--shadow);transition:.15s}
 .lrow:hover{border-color:var(--pink2);transform:translateX(3px)}
@@ -1634,6 +1638,11 @@ function refreshLibrary() {
   document.querySelectorAll('.chips.scroll .chip').forEach(c => c.classList.toggle('on', c.dataset.v === UI.type));
   document.querySelectorAll('[data-filter]').forEach(el => { const k = el.dataset.filter; if (el.type === 'checkbox') el.checked = !!UI[k]; else el.value = UI[k]; });
 }
+// estrellas de la valoración (solo si la obra está valorada)
+function rateHTML(s) {
+  const r = +s.rating || 0;
+  return r ? `<span class="rate" role="img" aria-label="Valoración: ${r} de 5">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span>` : '';
+}
 function card(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), p = pct(s);
   const isLib = s.list === 'library';
@@ -1643,12 +1652,13 @@ function card(s) {
     <div class="cb"><h3 title="${esc(s.title)}">${esc(s.title)}</h3>
       ${isLib ? `<div class="bar"><i style="width:${p}%"></i></div><p class="meta">${o}/${T} tomos · ${T - o > 0 ? `faltan ${T - o}` : (T ? '¡completa! ✨' : 'sin tomos')}</p>`
               : `<p class="meta">${T ? T + ' tomos' : '¿? tomos'}${hasPrice(s) && T ? ' · ~' + money(fullCost(s)) : ''}</p>`}
+      ${rateHTML(s)}
     </div></article>`;
 }
 function row(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), p = pct(s);
   return `<div class="lrow" data-open="${s.id}">${coverHTML(s)}
-    <div><b>${esc(s.title)}</b><small>${dot(t)}${t.l}${s.publisher ? ' · ' + esc(s.publisher) : ''} · ${COL[s.colStatus]} · ${PUB[s.pubStatus]}</small></div>
+    <div><b>${esc(s.title)}${rateHTML(s)}</b><small>${dot(t)}${t.l}${s.publisher ? ' · ' + esc(s.publisher) : ''} · ${COL[s.colStatus]} · ${PUB[s.pubStatus]}</small></div>
     <div class="lprog"><div class="bar"><i style="width:${p}%"></i></div><small>${o}/${T} · ${p}%${missing(s).length ? ' · faltan ' + ranges(missing(s)) : ''}</small></div></div>`;
 }
 
@@ -1838,12 +1848,13 @@ function editionsCard(g) {
   return `<article class="card stack" data-action="editions" data-k="${esc(workKey(s))}" tabindex="0" role="button" aria-label="${esc(s.title)}: ${g.length} ediciones">
     <div class="cv">${coverHTML(s)}<span class="pbadge">${g.length} ediciones</span></div>
     <div class="cb"><h3 title="${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}">${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}</h3>
-      <div class="bar"><i style="width:${T ? Math.round(o / T * 100) : 0}%"></i></div><p class="meta">${o}/${T} tomos en ${g.length} ediciones</p></div></article>`;
+      <div class="bar"><i style="width:${T ? Math.round(o / T * 100) : 0}%"></i></div><p class="meta">${o}/${T} tomos en ${g.length} ediciones</p>
+      ${rateHTML({rating: Math.max(...g.map(x => +x.rating || 0))})}</div></article>`;
 }
 function editionsRow(g) {
   const s = g[0], o = g.reduce((a, x) => a + owned(x), 0), T = g.reduce((a, x) => a + total(x), 0);
   return `<div class="lrow" data-action="editions" data-k="${esc(workKey(s))}" role="button" tabindex="0">${coverHTML(s)}
-    <div><b>${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}</b><small>${g.length} ediciones · ${g.map(x => esc(editionLabel(x))).join(', ')}</small></div>
+    <div><b>${esc(s.title.replace(/\s*\([^)]*\)\s*$/, ''))}${rateHTML({rating: Math.max(...g.map(x => +x.rating || 0))})}</b><small>${g.length} ediciones · ${g.map(x => esc(editionLabel(x))).join(', ')}</small></div>
     <div class="lprog"><div class="bar"><i style="width:${T ? Math.round(o / T * 100) : 0}%"></i></div><small>${o}/${T} tomos</small></div></div>`;
 }
 function editionsDialog(k) {
