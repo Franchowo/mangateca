@@ -371,6 +371,15 @@ h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .shopit span{display:flex;flex-direction:column}
 .shopit small{color:var(--muted);font-weight:700}
 .shopit input:checked+span{text-decoration:line-through;opacity:.55}
+.shopgrp{flex-direction:column;cursor:default;display:flex}
+.shopgrp:hover{background:none}
+.shopvols{display:flex;flex-wrap:wrap;gap:6px}
+.shopvol{position:relative;cursor:pointer}
+.shopvol input{position:absolute;opacity:0;width:0;height:0}
+.shopvol span{display:grid;place-items:center;min-width:38px;height:34px;padding:0 8px;border:2px solid var(--line);border-radius:12px;font-weight:800;background:var(--card)}
+.shopvol:hover span{background:var(--pink-soft)}
+.shopvol input:focus-visible+span{outline:2px solid var(--pink);outline-offset:2px}
+.shopvol input:checked+span{text-decoration:line-through;opacity:.45;background:var(--pink-soft)}
 /* ---------- pantalla de bloqueo ---------- */
 #lock{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;background:radial-gradient(var(--line) 1.4px,transparent 1.5px) 0 0/22px 22px,var(--bg)}
 .lockbox{width:min(380px,100%);background:var(--card);border:2px solid var(--line);border-radius:28px;box-shadow:var(--shadow);padding:28px 24px;display:flex;flex-direction:column;gap:12px;text-align:center}
@@ -1696,8 +1705,12 @@ function viewWishlist() {
 const SHOP_KEY = 'mangateca:shopTicks';
 const shopTicks = () => { try { return JSON.parse(localStorage.getItem(SHOP_KEY)) || {}; } catch { return {}; } };
 function shopItems() {
-  const items = gapsList().map(s => ({key: 'g:' + s.id + ':' + ranges(missing(s)), title: s.title,
-    sub: `Tomos ${ranges(missing(s))}${s.publisher ? ' · ' + s.publisher : ''}${hasPrice(s) ? ' · ~' + money(missCost(s)) : ''}`}));
+  // huecos: una casilla por tomo, para poder tachar solo los que haya en la tienda
+  const items = gapsList().map(s => { const m = missing(s); return m.length === 1
+    ? {key: 'v:' + s.id + ':' + m[0], title: s.title,
+       sub: `Tomo ${m[0]}${s.publisher ? ' · ' + s.publisher : ''}${volPrice(s, m[0] - 1) ? ' · ~' + money(volPrice(s, m[0] - 1)) : ''}`}
+    : {title: s.title, vols: m.map(n => ({key: 'v:' + s.id + ':' + n, n, price: volPrice(s, n - 1)})),
+       sub: `Faltan ${m.length}: ${ranges(m)}${s.publisher ? ' · ' + s.publisher : ''}${hasPrice(s) ? ' · ~' + money(missCost(s)) : ''}`}; });
   wish().sort((a, b) => b.priority - a.priority).forEach(s => items.push({key: 'w:' + s.id, title: s.title,
     sub: `${'♥'.repeat(s.priority)} ${total(s) ? total(s) + ' tomos' : 'obra nueva'}${s.publisher ? ' · ' + s.publisher : ''}`}));
   return items;
@@ -1705,7 +1718,10 @@ function shopItems() {
 function shopDialog() {
   const T = shopTicks(), items = shopItems();
   openModal(`<h2>${ic('cart')} Lista de la compra</h2><p class="hint">Tacha lo que vayas cogiendo en la tienda. Las marcas se guardan en este dispositivo.</p>
-    ${items.length ? `<div class="shop">${items.map(it => `<label class="check shopit"><input type="checkbox" data-shop="${esc(it.key)}" ${T[it.key] ? 'checked' : ''}>
+    ${items.length ? `<div class="shop">${items.map(it => it.vols
+      ? `<div class="shopit shopgrp"><span><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span>
+        <div class="shopvols">${it.vols.map(v => `<label class="shopvol" title="${v.price ? money(v.price) : ''}"><input type="checkbox" data-shop="${esc(v.key)}" ${T[v.key] ? 'checked' : ''} aria-label="Tomo ${v.n} de ${esc(it.title)}"><span>${v.n}</span></label>`).join('')}</div></div>`
+      : `<label class="check shopit"><input type="checkbox" data-shop="${esc(it.key)}" ${T[it.key] ? 'checked' : ''}>
       <span><b>${esc(it.title)}</b><small>${esc(it.sub)}</small></span></label>`).join('')}</div>` : `<p class="muted" style="margin-top:14px">No hay nada que comprar. ✨</p>`}
     <div class="actions"><button class="btn ghost" data-action="shopClear">Desmarcar todo</button><button class="btn" data-action="copyList">${ic('clipboard')} Copiar</button>
       ${navigator.share ? `<button class="btn primary" data-action="shareList">${ic('share')} Compartir</button>` : ''}</div>`, 'narrow');
