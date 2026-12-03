@@ -155,9 +155,11 @@ label{font-weight:700;font-size:var(--fs-2);display:flex;flex-direction:column;g
 .card:hover,.card:focus-visible{transform:translateY(-5px) rotate(-.6deg);box-shadow:0 14px 30px rgba(196,120,200,.3);border-color:var(--pink2)}
 .cv{position:relative}
 .tbadge,.pbadge{position:absolute;top:8px;border-radius:999px;font-weight:800;font-size:var(--fs-1);padding:.25em .6em;backdrop-filter:blur(6px)}
-.tbadge{left:8px;background:color-mix(in srgb,var(--card) 85%,transparent);border:1.5px solid var(--c)}
+.tbadge{left:8px;max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:color-mix(in srgb,var(--card) 85%,transparent);border:1.5px solid var(--c)}
 .pbadge{right:8px;background:var(--grad-strong);color:#fff}
 .pbadge.full{background:var(--success);color:var(--bg)}
+/* el % va abajo a la derecha para no chocar con la etiqueta del tipo */
+.pbadge.bot{top:auto;bottom:8px}
 .ribbon{position:absolute;left:0;right:0;bottom:0;padding:.35em .5em;text-align:center;font-weight:800;font-size:var(--fs-1);color:var(--bg);background:var(--success);border-radius:0 0 16px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ribbon.read{background:var(--gold)}
 /* obras completas (todos los tomos) y completas y leídas: borde, fondo y barra con su propio color */
@@ -460,6 +462,7 @@ details.more[open]>summary{margin-bottom:14px}
   .cb .meta{font-size:var(--fs-1)}
   .tbadge{display:none}
   .pbadge{top:5px;right:5px;font-size:var(--fs-1)}
+  .pbadge.bot{top:auto;bottom:5px}
   .pagehead{margin-bottom:10px}
   .pagehead h1{font-size:var(--fs-4)}
   .pagehead:has([data-action=layout]){flex-wrap:nowrap;align-items:center}
@@ -1675,7 +1678,7 @@ function prioHTML(s) {
 function card(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), p = pct(s);
   const isLib = s.list === 'library', f = finish(s);
-  const badge = f === 'read' ? '<span class="ribbon read">🏆 Completa y leída</span>' : f === 'done' ? '<span class="ribbon">✓ Completa</span>' : `<span class="pbadge">${p}%</span>`;
+  const badge = f === 'read' ? '<span class="ribbon read">🏆 Completa y leída</span>' : f === 'done' ? '<span class="ribbon">✓ Completa</span>' : `<span class="pbadge bot">${p}%</span>`;
   return `<article class="card ${f}" data-open="${s.id}" tabindex="0">
     <div class="cv">${coverHTML(s)}<span class="tbadge" style="--c:${t.c}">${dot(t)}${t.l}</span>
       ${isLib ? badge : ''}</div>
