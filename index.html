@@ -23,7 +23,7 @@
   --grad-strong:linear-gradient(135deg,#c2387a 0%,#7b52d6 100%); /* para texto blanco: contraste ≥ 5:1 */
   --on-grad:#3a2a4d;
   /* colores con nombre: el rosa (--accent) es el acento; para texto o iconos rosas se usa --accent-ink */
-  --accent:var(--pink); --accent-ink:#a8306b; --success:#1f7a5f; --warning:#8a5300; --danger-ink:#b3264d; --star:#c77700;
+  --accent:var(--pink); --accent-ink:#a8306b; --success:#1f7a5f; --warning:#8a5300; --danger-ink:#b3264d; --star:#c77700; --gold:#8f5600;
   /* escala tipográfica: 4 tamaños */
   --fs-1:12px; --fs-2:14px; --fs-3:16px; --fs-4:22px;
   --shadow:0 8px 24px rgba(196,120,200,.18);
@@ -33,7 +33,7 @@
   --bg:#1d1629; --card:#2c2240; --card2:#271d3a; --text:#f5eaff; --muted:#b5a3c9; --link:#c9b2ff; --line:#43355e;
   --pink-soft:#4a2a4f; --violet-soft:#3a2b5c; --pink2:#b9608f;
   --shadow:0 8px 24px rgba(0,0,0,.35);
-  --accent-ink:#ff8fbf; --success:#6fe0bd; --warning:#ffc24b; --danger-ink:#ffb3c6; --star:#ffc24b;
+  --accent-ink:#ff8fbf; --success:#6fe0bd; --warning:#ffc24b; --danger-ink:#ffb3c6; --star:#ffc24b; --gold:#ffc24b;
 }
 *{box-sizing:border-box}
 /* sin zoom en el móvil: el doble toque no amplía (el pellizco lo bloquean el viewport y, en iOS, el script de inicio) */
@@ -158,6 +158,17 @@ label{font-weight:700;font-size:var(--fs-2);display:flex;flex-direction:column;g
 .tbadge{left:8px;background:color-mix(in srgb,var(--card) 85%,transparent);border:1.5px solid var(--c)}
 .pbadge{right:8px;background:var(--grad-strong);color:#fff}
 .pbadge.full{background:var(--success);color:var(--bg)}
+.ribbon{position:absolute;left:0;right:0;bottom:0;padding:.35em .5em;text-align:center;font-weight:800;font-size:var(--fs-1);color:var(--bg);background:var(--success);border-radius:0 0 16px 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ribbon.read{background:var(--gold)}
+/* obras completas (todos los tomos) y completas y leídas: borde, fondo y barra con su propio color */
+.card.done,.lrow.done{border-color:var(--success);background:color-mix(in srgb,var(--success) 9%,var(--card))}
+.card.read,.lrow.read{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--card));box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 28%,transparent),var(--shadow)}
+.card.done:hover,.card.done:focus-visible,.lrow.done:hover{border-color:var(--success)}
+.card.read:hover,.card.read:focus-visible,.lrow.read:hover{border-color:var(--gold)}
+.done .bar>i{background:var(--success)}
+.read .bar>i{background:linear-gradient(90deg,var(--gold),var(--star))}
+.done .meta,.done .lprog small{color:var(--success)}
+.read .meta,.read .lprog small{color:var(--gold)}
 .cb{padding:9px 4px 3px}
 .cb h3{font-size:var(--fs-3);margin:0 0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cb .meta{margin:6px 0 0;color:var(--muted);font-weight:700;font-size:var(--fs-1)}
@@ -443,6 +454,7 @@ details.more[open]>summary{margin-bottom:14px}
   .grid{grid-template-columns:repeat(3,1fr);gap:8px}
   .card{padding:5px;border-radius:16px}
   .card .cover{border-radius:12px}
+  .ribbon{border-radius:0 0 12px 12px}
   .cb{padding:6px 2px 2px}
   .cb h3{font-size:var(--fs-1);margin-bottom:5px}
   .cb .meta{font-size:var(--fs-1)}
@@ -1157,6 +1169,8 @@ function ranges(arr) {
 function defaults() { return {version:1, series:[], deleted:{}, settingsAt:0, settings:{theme:'auto', themeChosen:false, currency:'€', name:'', titlePref:'romaji', budget:0}}; }
 // «Completa» = tienes todos los tomos publicados (en una serie en curso, «al día»). Es la única definición de la app.
 const isComplete = s => total(s) > 0 && owned(s) === total(s);
+// '' · 'done' (todos los tomos) · 'read' (todos los tomos y todos leídos)
+const finish = s => s.list !== 'library' || !isComplete(s) ? '' : readC(s) === total(s) ? 'read' : 'done';
 function normalize(s) {
   const base = {id:uid(), list:'library', title:'Sin título', altTitle:'', type:'manga', anilistId:null, cover:'', authors:'', publisher:'', edition:'',
     pubStatus:'unknown', colStatus:'collecting', vols:[], price:0, rating:0, notes:'', genres:[], synopsis:'', priority:2, link:'',
@@ -1660,21 +1674,23 @@ function prioHTML(s) {
 }
 function card(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), p = pct(s);
-  const isLib = s.list === 'library';
-  return `<article class="card" data-open="${s.id}" tabindex="0">
+  const isLib = s.list === 'library', f = finish(s);
+  const badge = f === 'read' ? '<span class="ribbon read">🏆 Completa y leída</span>' : f === 'done' ? '<span class="ribbon">✓ Completa</span>' : `<span class="pbadge">${p}%</span>`;
+  return `<article class="card ${f}" data-open="${s.id}" tabindex="0">
     <div class="cv">${coverHTML(s)}<span class="tbadge" style="--c:${t.c}">${dot(t)}${t.l}</span>
-      ${isLib ? `<span class="pbadge ${p === 100 ? 'full' : ''}">${p === 100 ? '✓ 100%' : p + '%'}</span>` : ''}</div>
+      ${isLib ? badge : ''}</div>
     <div class="cb"><h3 title="${esc(s.title)}">${esc(s.title)}</h3>
-      ${isLib ? `<div class="bar"><i style="width:${p}%"></i></div><p class="meta">${o}/${T} tomos · ${T - o > 0 ? `faltan ${T - o}` : (T ? '¡completa! ✨' : 'sin tomos')}</p>`
+      ${isLib ? `<div class="bar"><i style="width:${p}%"></i></div><p class="meta">${o}/${T} tomos · ${T - o > 0 ? `faltan ${T - o}` : !T ? 'sin tomos' : f === 'read' ? '¡completa y leída! 📚' : '¡completa! ✨'}</p>`
               : `<p class="meta">${T ? T + ' tomos' : '¿? tomos'}${hasPrice(s) && T ? ' · ~' + money(fullCost(s)) : ''}</p>`}
       ${isLib ? rateHTML(s) : prioHTML(s)}
     </div></article>`;
 }
 function row(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), p = pct(s);
-  return `<div class="lrow" data-open="${s.id}">${coverHTML(s)}
+  const f = finish(s);
+  return `<div class="lrow ${f}" data-open="${s.id}">${coverHTML(s)}
     <div><b>${esc(s.title)}${rateHTML(s)}</b><small>${dot(t)}${t.l}${s.publisher ? ' · ' + esc(s.publisher) : ''} · ${COL[s.colStatus]} · ${PUB[s.pubStatus]}</small></div>
-    <div class="lprog"><div class="bar"><i style="width:${p}%"></i></div><small>${o}/${T} · ${p}%${missing(s).length ? ' · faltan ' + ranges(missing(s)) : ''}</small></div></div>`;
+    <div class="lprog"><div class="bar"><i style="width:${p}%"></i></div><small>${f === 'read' ? '🏆 Completa y leída · ' + T + ' tomos' : f === 'done' ? '✓ Completa · ' + T + ' tomos' : `${o}/${T} · ${p}%${missing(s).length ? ' · faltan ' + ranges(missing(s)) : ''}`}</small></div></div>`;
 }
 
 /* ---------- DESEOS: dos pestañas, «Me faltan» y «Por empezar» ---------- */
