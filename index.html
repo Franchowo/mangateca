@@ -163,6 +163,7 @@ label{font-weight:700;font-size:var(--fs-2);display:flex;flex-direction:column;g
 .cb .meta{margin:6px 0 0;color:var(--muted);font-weight:700;font-size:var(--fs-1)}
 .rate{color:var(--star);letter-spacing:1px;white-space:nowrap;line-height:1}
 .rate i{font-style:normal;color:var(--line)}
+.rate.heart{color:var(--accent-ink)}
 .cb .rate{display:block;margin-top:4px;font-size:var(--fs-2)}
 .lrow b .rate{font-size:.85em;margin-left:6px}
 .list{display:flex;flex-direction:column;gap:10px}
@@ -1643,16 +1644,21 @@ function rateHTML(s) {
   const r = +s.rating || 0;
   return r ? `<span class="rate" role="img" aria-label="Valoración: ${r} de 5">${'★'.repeat(r)}<i>${'★'.repeat(5 - r)}</i></span>` : '';
 }
+// en los deseos, corazones de prioridad (hasta 3) en lugar de estrellas
+function prioHTML(s) {
+  const r = Math.min(3, Math.max(1, +s.priority || 1));
+  return `<span class="rate heart" role="img" aria-label="Prioridad: ${PRIO[r]}">${'♥'.repeat(r)}<i>${'♥'.repeat(3 - r)}</i></span>`;
+}
 function card(s) {
   const t = TYPES[s.type] || TYPES.otro, o = owned(s), T = total(s), p = pct(s);
   const isLib = s.list === 'library';
   return `<article class="card" data-open="${s.id}" tabindex="0">
     <div class="cv">${coverHTML(s)}<span class="tbadge" style="--c:${t.c}">${dot(t)}${t.l}</span>
-      ${isLib ? `<span class="pbadge ${p === 100 ? 'full' : ''}">${p === 100 ? '✓ 100%' : p + '%'}</span>` : `<span class="pbadge">${'♥'.repeat(s.priority)}</span>`}</div>
+      ${isLib ? `<span class="pbadge ${p === 100 ? 'full' : ''}">${p === 100 ? '✓ 100%' : p + '%'}</span>` : ''}</div>
     <div class="cb"><h3 title="${esc(s.title)}">${esc(s.title)}</h3>
       ${isLib ? `<div class="bar"><i style="width:${p}%"></i></div><p class="meta">${o}/${T} tomos · ${T - o > 0 ? `faltan ${T - o}` : (T ? '¡completa! ✨' : 'sin tomos')}</p>`
               : `<p class="meta">${T ? T + ' tomos' : '¿? tomos'}${hasPrice(s) && T ? ' · ~' + money(fullCost(s)) : ''}</p>`}
-      ${rateHTML(s)}
+      ${isLib ? rateHTML(s) : prioHTML(s)}
     </div></article>`;
 }
 function row(s) {
