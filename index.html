@@ -1354,7 +1354,7 @@ function syncHelp() {
 function touch(s) { s.updatedAt = Date.now(); save(); }
 
 /* ---------- UI helpers ---------- */
-function toast(msg, cls = '', {undo = null} = {}) {
+function toast(msg, cls = '', {undo = null, ms = 0} = {}) {
   const t = document.createElement('div');
   t.className = 'toast ' + cls + (undo ? ' act' : '');
   const span = document.createElement('span'); span.textContent = msg; t.appendChild(span);
@@ -1366,7 +1366,7 @@ function toast(msg, cls = '', {undo = null} = {}) {
     t.appendChild(b);
   }
   $('#toasts').appendChild(t);
-  setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, undo ? 5000 : 2800);
+  setTimeout(() => { t.style.transition = 'opacity .4s'; t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, ms || (undo ? 5000 : 2800));
 }
 // Deshacer cambios de tomos: se guarda el estado anterior y se restaura al pulsar «Deshacer».
 const snapshot = s => ({id: s.id, vols: [...s.vols], colStatus: s.colStatus, buyDates: [...(s.buyDates || [])]});
@@ -2269,6 +2269,11 @@ async function lmCall(action, data = {}) {
   let j;
   try { j = await res.json(); } catch { throw new Error('Respuesta no válida de tu servidor de Apps Script.'); }
   if (!j.ok) throw new Error(/Acción desconocida/.test(j.error || '') ? 'Tu servidor de Apps Script es de una versión anterior. Actualiza Code.gs (⚙️ Ajustes → Cómo configurarlo) y crea una nueva versión de la implementación.' : j.error || 'Error desconocido');
+  // los servidores con un Code.gs anterior no leen «Números en preparación» (tomos anunciados con fecha)
+  if (action === 'lmFicha' && j.ficha && !('enPreparacion' in j.ficha) && !lmCall.avisado) {
+    lmCall.avisado = true;
+    toast('⚠️ Tu servidor de Apps Script es de una versión anterior y no ve las fechas de los tomos en preparación. Actualiza Code.gs (⚙️ Ajustes → Cómo configurarlo) y crea una nueva versión de la implementación.', 'err', {ms: 9000});
+  }
   return j;
 }
 const lmStatus = f => { const e = (f.numerosEs?.estado || '').toLowerCase(); return /abierta|curso/.test(e) ? 'ongoing' : /complet|finaliz/.test(e) ? 'finished' : /cancel|interrump|abandon/.test(e) ? 'cancelled' : 'unknown'; };
