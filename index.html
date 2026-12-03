@@ -2262,12 +2262,20 @@ function fmtDate(d) { // '2026-12-04' → '4 dic 2026'; '2026-12' → 'dic 2026'
   const m = String(d || '').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
   return m ? `${m[3] ? +m[3] + ' ' : ''}${MESES_CORTOS[+m[2] - 1]} ${m[1]}` : '';
 }
+const LM_TIMEOUT_MS = 30000;
 async function lmCall(action, data = {}) {
   if (!syncOn()) throw new Error('Para usar Listado Manga conecta antes Google Drive en ⚙️ Ajustes: la búsqueda pasa por tu servidor de Apps Script.');
   if (!navigator.onLine) throw new Error('Sin conexión a internet.');
-  const res = await fetch(SYNC.url, {method:'POST', body:JSON.stringify(Object.assign({action, token:SYNC.token}, data)), redirect:'follow'});
+  // con límite de tiempo: si Apps Script o Listado Manga no responden, se da por fallida en vez de esperar sin fin
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), LM_TIMEOUT_MS);
   let j;
-  try { j = await res.json(); } catch { throw new Error('Respuesta no válida de tu servidor de Apps Script.'); }
+  try {
+    const res = await fetch(SYNC.url, {method:'POST', body:JSON.stringify(Object.assign({action, token:SYNC.token}, data)), redirect:'follow', signal:ctl.signal});
+    try { j = await res.json(); } catch { throw new Error('Respuesta no válida de tu servidor de Apps Script.'); }
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('Listado Manga tarda demasiado en responder. Prueba más tarde.');
+    throw e;
+  } finally { clearTimeout(timer); }
   if (!j.ok) throw new Error(/Acción desconocida/.test(j.error || '') ? 'Tu servidor de Apps Script es de una versión anterior. Actualiza Code.gs (⚙️ Ajustes → Cómo configurarlo) y crea una nueva versión de la implementación.' : j.error || 'Error desconocido');
   // los servidores con un Code.gs anterior no leen «Números en preparación» (tomos anunciados con fecha)
   if (action === 'lmFicha' && j.ficha && !('enPreparacion' in j.ficha) && !lmCall.avisado) {
@@ -2635,7 +2643,7 @@ document.addEventListener('click', async e => {
       const ss = DB.series.filter(x => x.lmId); a.disabled = true;
       let n = 0, done = 0, fail = 0;
       for (const x of ss) {
-        a.innerHTML = `<span class="spin">🌸</span> ${++done}/${ss.length}…`;
+        a.innerHTML = `<span class="spin">🌸</span> ${++done}/${ss.length}…${fail ? ` · ${fail} con error` : ''}`;
         try { const f = (await lmCall('lmFicha', {id:x.lmId})).ficha; if (applyLM(x, f).length) n++; } catch (err) { fail++; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); break; } }
       }
       save(); toast(`🔖 ${n} obra${n === 1 ? '' : 's'} con cambios${fail ? ` · ${fail} con error` : ''} ${kao()}`); render(); break;
