@@ -1020,20 +1020,24 @@ function lmTomo_(celda) {
   const lineas = lmTexto_(celda.slice(0, celda.indexOf('</td>'))).split('\n').map(x => x.trim()).filter(Boolean);
   if (!lineas.length) return null;
   const busca = re => { for (const l of lineas) { const m = l.match(re); if (m) return m; } return null; };
-  const n = lineas[0].match(/nº\s*(\d+)\s*$/);
+  // el título puede ocupar varias líneas («El verano en que / Hikaru murió nº10»): llega hasta la línea con el «nº»
+  const iN = lineas.slice(0, 4).findIndex(l => /nº\s*\d+\s*$/.test(l));
+  const n = iN >= 0 ? lineas[iN].match(/nº\s*(\d+)\s*$/) : null;
+  const titulo = iN > 0 ? lineas.slice(0, iN + 1).join(' ') : lineas[0];
+  const resto = lineas.slice(iN > 0 ? iN + 1 : 1);
   const precio = busca(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s*€$/);
   const fecha = busca(/^(?:(\d{1,2})\s+)?([A-Za-zÁÉÍÓÚáéíóú]+)\s+(\d{4})$/);
   const mes = fecha ? LM_MESES[fecha[2].toLowerCase()] : 0;
   const paginas = busca(/^(\d+)\s+páginas/);
   const dos = x => ('0' + x).slice(-2);
   return {
-    titulo: lineas[0],
+    titulo: titulo,
     n: n ? +n[1] : null,
     precio: precio ? +precio[1].replace(/\./g, '').replace(',', '.') : 0,
     fecha: mes ? fecha[3] + '-' + dos(mes) + (fecha[1] ? '-' + dos(fecha[1]) : '') : '',
     paginas: paginas ? +paginas[1] : 0,
     portada: img && /^https?:\/\//.test(img[1]) ? img[1] : '',
-    extra: lineas.slice(1).filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
+    extra: resto.filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
   };
 }
 
@@ -2339,7 +2343,7 @@ function lmDraft(f, list, type) {
     colStatus:'collecting', priority:2};
 }
 function applyLM(s, f) {
-  const ch = [], T = lmTotal(f);
+  const ch = [], T = lmTotal(f), antes = JSON.stringify(s);
   if (s.syncVolumes !== false && T > s.vols.length) { ch.push(`tomos ${s.vols.length}→${T}`); while (s.vols.length < T) s.vols.push(0); if (s.colStatus === 'completed') s.colStatus = 'collecting'; }
   const ps = lmStatus(f);
   if (ps !== 'unknown' && ps !== s.pubStatus) { ch.push(`estado: ${PUB[ps]}`); s.pubStatus = ps; }
@@ -2357,7 +2361,9 @@ function applyLM(s, f) {
   if (!s.edition) s.edition = lmEdition(f.titulo);
   if (!s.lmId) ch.unshift('vinculada a Listado Manga');
   s.lmId = f.id; s.lmFormat = f.formato;
-  if (ch.length) s.updatedAt = Date.now();
+  // cualquier cambio (también los que no se anuncian, como el próximo tomo o los precios) marca la obra como
+  // modificada; si no, al sincronizar ganaría la copia de Drive y el cambio se perdería
+  if (JSON.stringify(s) !== antes) s.updatedAt = Date.now();
   return ch;
 }
 function lmSearchHTML(q = '') {

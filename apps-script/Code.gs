@@ -434,20 +434,24 @@ function lmTomo_(celda) {
   const lineas = lmTexto_(celda.slice(0, celda.indexOf('</td>'))).split('\n').map(x => x.trim()).filter(Boolean);
   if (!lineas.length) return null;
   const busca = re => { for (const l of lineas) { const m = l.match(re); if (m) return m; } return null; };
-  const n = lineas[0].match(/nº\s*(\d+)\s*$/);
+  // el título puede ocupar varias líneas («El verano en que / Hikaru murió nº10»): llega hasta la línea con el «nº»
+  const iN = lineas.slice(0, 4).findIndex(l => /nº\s*\d+\s*$/.test(l));
+  const n = iN >= 0 ? lineas[iN].match(/nº\s*(\d+)\s*$/) : null;
+  const titulo = iN > 0 ? lineas.slice(0, iN + 1).join(' ') : lineas[0];
+  const resto = lineas.slice(iN > 0 ? iN + 1 : 1);
   const precio = busca(/^(\d{1,3}(?:\.\d{3})*,\d{2}|\d+)\s*€$/);
   const fecha = busca(/^(?:(\d{1,2})\s+)?([A-Za-zÁÉÍÓÚáéíóú]+)\s+(\d{4})$/);
   const mes = fecha ? LM_MESES[fecha[2].toLowerCase()] : 0;
   const paginas = busca(/^(\d+)\s+páginas/);
   const dos = x => ('0' + x).slice(-2);
   return {
-    titulo: lineas[0],
+    titulo: titulo,
     n: n ? +n[1] : null,
     precio: precio ? +precio[1].replace(/\./g, '').replace(',', '.') : 0,
     fecha: mes ? fecha[3] + '-' + dos(mes) + (fecha[1] ? '-' + dos(fecha[1]) : '') : '',
     paginas: paginas ? +paginas[1] : 0,
     portada: img && /^https?:\/\//.test(img[1]) ? img[1] : '',
-    extra: lineas.slice(1).filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
+    extra: resto.filter(l => !/páginas|€$/.test(l) && !(fecha && l === fecha[0])).join(' · '),
   };
 }
 
