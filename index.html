@@ -1496,7 +1496,7 @@ function viewHome() {
   const types = Object.keys(TYPES).map(k => { const ss = L.filter(s => s.type === k); return {k, n:ss.length, o:ss.reduce((a, s) => a + owned(s), 0), t:ss.reduce((a, s) => a + total(s), 0)}; }).filter(x => x.n);
   const cols = Object.keys(COL).map(k => ({k, n: L.filter(s => s.colStatus === k).length})).filter(x => x.n);
   const recent = [...DB.series].sort((a, b) => b.addedAt - a.addedAt).slice(0, 12);
-  const pubs = Object.entries(L.reduce((m, s) => { if (s.publisher) m[s.publisher] = (m[s.publisher] || 0) + owned(s); return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const pubs = Object.entries(L.reduce((m, s) => { if (s.publisher) m[s.publisher] = (m[s.publisher] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const maxPub = pubs[0]?.[1] || 1;
   const mrow = (s, sub) => `<div class="mrow" data-open="${s.id}">${coverHTML(s)}<div class="mi"><b>${esc(s.title)}</b><small>${sub}</small></div></div>`;
   const arow = (s, sub, btn) => `<div class="arow"><div class="mrow" data-open="${s.id}">${coverHTML(s)}<div class="mi"><b>${esc(s.title)}</b><small>${sub}</small></div></div>${btn}</div>`;
@@ -1546,7 +1546,7 @@ function viewHome() {
       <div class="chips">${cols.map(x => `<span class="tag">${COL[x.k]}: ${x.n}</span>`).join('')}</div>
     </div>
     ${pubs.length ? `<div class="card-box"><h3>${ic('bookmark')} Editoriales favoritas</h3>
-      ${pubs.map(([p, n]) => `<div class="trow"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p)}</span><div class="bar"><i style="width:${Math.round(n / maxPub * 100)}%"></i></div><span>${n}</span></div>`).join('')}
+      ${pubs.map(([p, n]) => `<div class="trow"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p)}</span><div class="bar"><i style="width:${Math.round(n / maxPub * 100)}%"></i></div><span title="${n} ${n === 1 ? 'obra' : 'obras'}">${n}</span></div>`).join('')}
     </div>` : ''}
   </div>
   <h2 class="sec">🆕 Añadidas recientemente</h2>
