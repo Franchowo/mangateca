@@ -2274,18 +2274,18 @@ const LM_AUTO = {busy: false};
 const lmAutoAt = () => { try { return +localStorage.getItem(LM_AUTO_KEY) || 0; } catch { return 0; } };
 async function lmRefreshAll(onProgress = () => {}) {
   const ss = DB.series.filter(x => x.lmId);
-  let n = 0, done = 0, fail = 0, stop = false;
+  let n = 0, done = 0, fail = 0, stop = false, err1 = '';
   LM_AUTO.busy = true;
   try {
     for (const x of ss) {
       onProgress(++done, ss.length, fail);
       try { const f = (await lmCall('lmFicha', {id:x.lmId})).ficha; if (applyLM(x, f).length) n++; }
-      catch (err) { fail++; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); stop = true; break; } }
+      catch (err) { fail++; err1 = err1 || `«${x.title}»: ${err.message}`; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); stop = true; break; } }
     }
     if (!stop) try { localStorage.setItem(LM_AUTO_KEY, Date.now()); } catch {}
     save();
   } finally { LM_AUTO.busy = false; }
-  return {n, fail, stop};
+  return {n, fail, stop, err1};
 }
 // Al abrir la app (o volver a ella) se actualiza sola si hace más de un día; en segundo plano y sin molestar.
 async function lmAutoRefresh() {
@@ -2293,6 +2293,7 @@ async function lmAutoRefresh() {
   if (!DB.series.some(x => x.lmId)) return;
   const r = await lmRefreshAll();
   if (r.n) { refreshUI(); toast(`🔖 Listado Manga al día: ${r.n} obra${r.n === 1 ? '' : 's'} con novedades`); }
+  if (r.fail && !r.stop && r.fail === DB.series.filter(x => x.lmId).length) toast('⚠️ Listado Manga: no se pudo actualizar ninguna obra. ' + r.err1, 'err', {ms: 12000});
   else if (UI.view === 'settings') render();
 }
 async function lmCall(action, data = {}) {
@@ -2677,7 +2678,9 @@ document.addEventListener('click', async e => {
       if (LM_AUTO.busy) return toast('Ya se está actualizando con Listado Manga… 🌸');
       a.disabled = true;
       const r = await lmRefreshAll((done, all, fail) => { a.innerHTML = `<span class="spin">🌸</span> ${done}/${all}…${fail ? ` · ${fail} con error` : ''}`; });
-      toast(`🔖 ${r.n} obra${r.n === 1 ? '' : 's'} con cambios${r.fail ? ` · ${r.fail} con error` : ''} ${kao()}`); render(); break;
+      toast(`🔖 ${r.n} obra${r.n === 1 ? '' : 's'} con cambios${r.fail ? ` · ${r.fail} con error` : ''} ${kao()}`); render();
+      if (r.fail && !r.stop) toast('⚠️ Primer error: ' + r.err1, 'err', {ms: 12000});
+      break;
     }
     case 'manual': openForm({list: ADD_LIST, title: $('#addQ')?.value.trim() || '', type: 'europeo', vols: [], pubStatus: 'ongoing', colStatus: 'collecting', priority: 2, manual: true}, true); break;
     case 'pick': {
