@@ -2290,11 +2290,25 @@ function lmMainPrice(f) { // el precio más repetido (el último publicado si ha
   return best;
 }
 // Próximos tomos: primero los que tienen fecha (editados con fecha futura y «Números en preparación»),
-// por fecha; después los anunciados sin fecha y, al final, los «no editados».
+// por fecha; después los anunciados sin fecha y, al final, los «no editados» (salvo los ya publicados en pack).
+// Tomos incluidos en packs ya editados: «Pack tomos 1 y 2», «Pack tomos 1 a 3», «Pack 4-6», «Pack tomos 1, 2 y 3»…
+function lmPackVols(f) {
+  const vols = new Set();
+  (f.especiales || []).forEach(t => {
+    // solo la lista de números que va justo después de «Pack (tomos)»; «Pack especial + otra obra nº4» no cuenta
+    const m = `${t.titulo} ${t.extra}`.match(/pack\s+(?:de\s+)?(?:los\s+)?(?:tomos?|n[ºo°]s?|números)?\s*(\d+(?:\s*(?:,|y|-|–|a|al)\s*\d+)*)/i);
+    if (!m) return;
+    m[1].replace(/(\d+)\s*(?:-|–|a|al)\s*(\d+)/g, (x, a, b) => { for (let i = +a; i <= +b && i - a < 50; i++) vols.add(i); return ''; })
+      .replace(/\d+/g, x => { vols.add(+x); return ''; });
+  });
+  return vols;
+}
 function lmUpcoming(f) {
   const hoy = today(), vistos = new Set();
   const conFecha = [...f.tomos, ...lmPrep(f)].filter(t => t.fecha && t.fecha > hoy).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.n - b.n);
-  return [...conFecha, ...lmPrep(f).filter(t => !t.fecha), ...f.noEditados]
+  // los «no editados» que ya salieron dentro de un pack (p. ej. Sabor a melón: «Pack tomos 1 y 2») no están pendientes
+  const enPack = lmPackVols(f);
+  return [...conFecha, ...lmPrep(f).filter(t => !t.fecha), ...f.noEditados.filter(t => !enPack.has(t.n))]
     .filter(t => t.n && !vistos.has(t.n) && vistos.add(t.n)).map(t => ({n: t.n, fecha: t.fecha || ''})).slice(0, 12);
 }
 function lmNext(f) { return lmUpcoming(f)[0] || null; }
