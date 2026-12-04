@@ -405,14 +405,6 @@ h3 .i,h4 .i,.sec .i{color:var(--accent-ink)}
 .lockbox .btn{justify-content:center}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* ---------- fase 4 ---------- */
-.calnav{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
-.calnav b{font-size:var(--fs-3);text-transform:capitalize}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.cdow{font-weight:800;color:var(--muted);font-size:var(--fs-1);padding:4px 0}
-.cday{position:relative;padding:8px 0;border-radius:10px;font-weight:700;font-size:var(--fs-2)}
-.cday.has{background:var(--pink-soft);color:var(--text);font-weight:800}
-.cday.today{outline:2px solid var(--accent-ink);outline-offset:-2px}
-.cday i{position:absolute;top:2px;right:4px;font-style:normal;font-size:10px;line-height:1;min-width:14px;padding:2px 3px;border-radius:99px;background:var(--grad-strong);color:#fff}
 .spendnow{margin:4px 0 8px}.spendnow b{font-family:Fredoka,Nunito,sans-serif;font-size:var(--fs-4)}
 .bar.over>i{background:var(--danger-ink)}
 .mbars{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;align-items:end;height:110px;margin-top:14px}
@@ -1550,7 +1542,7 @@ function viewHome() {
     <div class="card-box"><h3>${ic('calendar')} Próximas novedades</h3>
       ${U.length ? U.slice(0, 3).map(s => mrow(s, `nº ${+s.lmNext.n || '?'} · ${s.lmNext.fecha ? esc(fmtDate(s.lmNext.fecha)) : 'sin fecha'}${s.list === 'wishlist' ? ' · 💖 deseo' : ''}`)).join('')
         : `<p class="muted">Vincula tus obras con Listado Manga («Datos de la obra → Vincular edición española») para ver aquí sus próximos tomos en España.</p>`}
-      ${U.length ? `<button class="linkbtn more" data-action="calendar">Ver el calendario →</button>` : ''}
+      ${U.length > 3 ? `<button class="linkbtn more" data-action="upcomingAll">Ver todas (${U.length}) →</button>` : ''}
     </div>
   </div>
   <div class="stats row1" aria-label="Cifras de tu colección">
@@ -1821,46 +1813,9 @@ function viewSettings() {
 
 /* ========== FASE 4 · funciones nuevas ========== */
 
-/* ---------- calendario de novedades en España ---------- */
+/* ---------- meses (los usa el gasto por mes) ---------- */
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-let CAL_MONTH = null; // 'AAAA-MM' que se está viendo
-function calendarEvents() {
-  const ev = [];
-  DB.series.forEach(s => {
-    if (s.colStatus === 'dropped') return;
-    const ups = s.lmUpcoming?.length ? s.lmUpcoming : (s.lmNext ? [s.lmNext] : []);
-    ups.forEach(u => ev.push({s, n: u.n, fecha: u.fecha || ''}));
-  });
-  return ev.sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999') || a.s.title.localeCompare(b.s.title, 'es'));
-}
 const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1 + d, 1)); return t.toISOString().slice(0, 7); };
-function calendarHTML() {
-  const ym = CAL_MONTH, [y, m] = ym.split('-').map(Number), ev = calendarEvents();
-  const inMonth = ev.filter(e => e.fecha.startsWith(ym)), undated = ev.filter(e => !e.fecha);
-  const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const byDay = {}; inMonth.forEach(e => { const d = +e.fecha.slice(8, 10); if (d) (byDay[d] = byDay[d] || []).push(e); });
-  const isToday = d => `${ym}-${String(d).padStart(2, '0')}` === today();
-  const cells = [...Array(first).fill('<span></span>'), ...Array.from({length: days}, (_, i) => {
-    const d = i + 1, e = byDay[d];
-    return `<span class="cday ${e ? 'has' : ''} ${isToday(d) ? 'today' : ''}" ${e ? `title="${esc(e.map(x => x.s.title + ' nº ' + x.n).join(', '))}"` : ''}>${d}${e ? `<i>${e.length}</i>` : ''}</span>`;
-  })].join('');
-  const item = e => `<div class="lrow" data-open="${e.s.id}">${coverHTML(e.s)}<div><b>${esc(e.s.title)} · nº ${+e.n || '?'}</b>
-    <small>${e.fecha ? esc(fmtDate(e.fecha)) : 'Sin fecha'}${e.s.publisher ? ' · ' + esc(e.s.publisher) : ''}${e.s.list === 'wishlist' ? ' · en deseos' : ''}${e.s.lmPrices?.length && volPrice(e.s, e.n - 1) ? '' : ''}</small></div></div>`;
-  return `<h2>${ic('calendar')} Novedades en España</h2>
-    <div class="calnav"><button class="iconbtn" data-action="calMonth" data-v="-1" aria-label="Mes anterior">${ic('arrow-left')}</button>
-      <b>${MESES_LARGOS[m - 1]} ${y}</b>
-      <button class="iconbtn" data-action="calMonth" data-v="1" aria-label="Mes siguiente" style="transform:scaleX(-1)">${ic('arrow-left')}</button></div>
-    <div class="cal" role="grid" aria-label="Calendario de ${MESES_LARGOS[m - 1]} ${y}">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => `<span class="cdow">${d}</span>`).join('')}${cells}</div>
-    <div class="list" style="margin-top:14px">${inMonth.length ? inMonth.map(item).join('') : `<p class="muted">No hay novedades de tus obras este mes.</p>`}</div>
-    ${undated.length ? `<h4 style="margin-top:20px">Anunciados, sin fecha</h4><div class="list">${undated.map(item).join('')}</div>` : ''}
-    ${ev.length ? '' : `<p class="hint" style="margin-top:14px">Vincula tus obras con Listado Manga («Datos de la obra → Vincular edición española») para ver aquí sus próximos tomos.</p>`}`;
-}
-function calendarDialog() {
-  const ev = calendarEvents().filter(e => e.fecha && e.fecha >= today().slice(0, 7));
-  CAL_MONTH = ev[0]?.fecha.slice(0, 7) || today().slice(0, 7); // empieza en el mes de la próxima novedad
-  const o = openModal(`<div id="calBody">${calendarHTML()}</div>`, 'wide');
-  return o;
-}
 
 /* ---------- gasto real por mes y presupuesto ---------- */
 // Cuenta los tomos marcados como «lo tengo» desde que existe esta función, al precio real de cada tomo.
@@ -2716,8 +2671,7 @@ document.addEventListener('click', async e => {
       refreshLibrary(); break;
     }
     case 'libSort': UI.sort = a.dataset.v; UI.col = 'all'; UI.type = 'all'; UI.incomplete = false; UI.q = ''; saveUIPrefs(); setView('library'); break;
-    case 'upcomingAll': case 'calendar': calendarDialog(); break;
-    case 'calMonth': CAL_MONTH = shiftMonth(CAL_MONTH, +a.dataset.v); $('#calBody').innerHTML = calendarHTML(); break;
+    case 'upcomingAll': upcomingDialog(); break;
     case 'editions': closeAll(); editionsDialog(a.dataset.k); break;
     case 'scan': closeAll(); scanDialog(); break;
     case 'scanAdd': openAdd('library', a.dataset.q); break;
