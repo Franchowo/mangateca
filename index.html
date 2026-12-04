@@ -2273,13 +2273,21 @@ const LM_AUTO_KEY = 'mangateca:lmAutoAt', LM_AUTO_EVERY = 20 * 3600 * 1000; // u
 const LM_AUTO = {busy: false};
 const lmAutoAt = () => { try { return +localStorage.getItem(LM_AUTO_KEY) || 0; } catch { return 0; } };
 async function lmRefreshAll(onProgress = () => {}) {
-  const ss = DB.series.filter(x => x.lmId);
+  // se guardan solo los id: si a mitad se sincroniza con Drive, DB.series pasa a tener objetos nuevos
+  // y cambiar los antiguos no serviría de nada (los cambios se perdían)
+  const ss = DB.series.filter(x => x.lmId).map(x => ({id: x.id, lmId: x.lmId, title: x.title}));
   let n = 0, done = 0, fail = 0, stop = false, err1 = '';
   LM_AUTO.busy = true;
   try {
     for (const x of ss) {
       onProgress(++done, ss.length, fail);
-      try { const f = (await lmCall('lmFicha', {id:x.lmId})).ficha; if (applyLM(x, f).length) n++; }
+      try {
+        const f = (await lmCall('lmFicha', {id:x.lmId})).ficha;
+        const cur = byId(x.id); if (!cur) continue; // borrada mientras tanto
+        const antes = cur.updatedAt;
+        if (applyLM(cur, f).length) n++;
+        if (cur.updatedAt !== antes) save(); // se guarda y sube a Drive sobre la marcha
+      }
       catch (err) { fail++; err1 = err1 || `«${x.title}»: ${err.message}`; if (!syncOn() || /versión anterior|Clave/.test(err.message)) { toast(err.message, 'err'); stop = true; break; } }
     }
     if (!stop) try { localStorage.setItem(LM_AUTO_KEY, Date.now()); } catch {}
@@ -2673,7 +2681,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'lmLink': openLmLink(s); break;
-    case 'lmRefresh': try { a.disabled = true; a.innerHTML = '<span class="spin">🌸</span>'; const f = (await lmCall('lmFicha', {id:s.lmId})).ficha; const ch = applyLM(s, f); save(); refreshUI(id); toast(ch.length ? '🔖 Actualizado: ' + ch.join(', ') : '✨ Ya estaba al día'); } catch (err) { toast(err.message, 'err'); refreshUI(id); } break;
+    case 'lmRefresh': try { a.disabled = true; a.innerHTML = '<span class="spin">🌸</span>'; const f = (await lmCall('lmFicha', {id:s.lmId})).ficha; const cur = byId(id); if (!cur) break; const ch = applyLM(cur, f); save(); refreshUI(id); toast(ch.length ? '🔖 Actualizado: ' + ch.join(', ') : '✨ Ya estaba al día'); } catch (err) { toast(err.message, 'err'); refreshUI(id); } break;
     case 'lmRefreshAll': {
       if (LM_AUTO.busy) return toast('Ya se está actualizando con Listado Manga… 🌸');
       a.disabled = true;
